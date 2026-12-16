@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Card: a late train shows the struck timetable time with a bold red **+N** under the expected time, instead of a *Delayed N min* note.
+- Card: bolder time and destination; lighter lines between the rows; the line badges line up in every row.
+- Card: during fast refresh the top right shows only a spinning green sync icon (not a button); the refresh button is back when fast refresh ends.
+- Card: no background behind the header tap area; a departed train's note is just *Departed*; the *More* button is now *Later*.
+
 ## 0.3.1
 
 Card fixes.
