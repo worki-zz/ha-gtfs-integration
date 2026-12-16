@@ -50,6 +50,8 @@ export interface Selection {
  *
  * @param pastMinutes departed trains are shown this far back (0: none)
  * @param hideWithin trains leaving sooner than this many minutes are hidden
+ * @param keep trains already shown as still to leave: without earlier trains,
+ *   the last of them that left stays (grey) instead of disappearing
  */
 export function selectRows(
   departures: Departure[],
@@ -57,6 +59,7 @@ export function selectRows(
   count: number,
   hideWithin: number,
   pastMinutes: number,
+  keep: ReadonlySet<string> = new Set(),
 ): Selection {
   const seen = new Set<string>();
   const rows: Row[] = [];
@@ -68,9 +71,11 @@ export function selectRows(
     }
   }
   rows.sort((a, b) => a.time.getTime() - b.time.getTime());
-  const past = rows.filter(
-    (row) => row.departed && pastMinutes > 0 && row.leftMinutes <= pastMinutes,
-  );
+  const departed = rows.filter((row) => row.departed);
+  const past =
+    pastMinutes > 0
+      ? departed.filter((row) => row.leftMinutes <= pastMinutes)
+      : departed.filter((row) => keep.has(row.key)).slice(-1);
   const ahead = rows.filter(
     (row) => !row.departed && row.time.getTime() - now >= hideWithin * 60000,
   );
