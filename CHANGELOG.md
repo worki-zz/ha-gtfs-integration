@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Add route**: once the timetable is loaded, the departure and arrival stations are picked from the timetable's station list, which filters as you type. Before that they are typed in, as before.
+
 ## 0.1.0
 
 First release: the data layer.

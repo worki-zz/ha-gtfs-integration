@@ -98,6 +98,16 @@ async def test_add_route_checks_station_names(
         (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
     )
     assert result["type"] is FlowResultType.FORM
+    # The stations of the timetable are offered as a searchable list.
+    schema = result["data_schema"]
+    assert schema is not None
+    origin_field = next(
+        value for key, value in schema.schema.items() if key == "origin"
+    )
+    options = origin_field.config["options"]
+    assert "Biatorbágy" in options
+    assert "Budapest-Kelenföld" in options
+    assert origin_field.config["custom_value"] is True
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {"origin": "Kelenföld", "destination": "biatorbágy"}
     )
