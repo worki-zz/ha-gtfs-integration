@@ -26,7 +26,21 @@ build; release every phase as soon as it can be tested.
 | `services.py` (+ `services.yaml`) | Actions `fast_refresh` and `get_departures` (response only, time window) |
 | `config_flow.py` | Feed (provider + key, reconfigure), its options (intervals, fast refresh length) and route subentries (stations, departures listed) |
 | `diagnostics.py` | Health, routes, departures, platform log |
+| `frontend_setup.py` | Serves the card (`frontend/`, built, git-ignored) and loads it on every dashboard |
 | `translations/en.json`, `hu.json` | UI strings (keep both in step) |
+
+## Card (`frontend/src/`, TypeScript + Lit, built by esbuild)
+
+| File | What it holds |
+| --- | --- |
+| `gtfs-commute-card.ts` | The card: full and compact view, fetches the day with `get_departures`, fast refresh while visible |
+| `gtfs-commute-card-editor.ts` | Visual editor (`ha-form`) |
+| `model.ts` | Pure: which rows are shown, "Updated ... ago", line colours |
+| `i18n.ts` | Card and editor texts, English and Hungarian |
+| `define.ts`, `elements.ts` | Defining elements after HA's registry; loading `ha-form` |
+
+Only the line badge uses the operator's colours; everything else uses HA theme
+variables. `version.ts` and `package.json` follow the release version.
 
 ## Provider rules (MÁV)
 
@@ -43,6 +57,7 @@ build; release every phase as soon as it can be tested.
 ## Commands
 
 ```bash
+cd frontend && npm ci && npm run lint && npm run typecheck && npm run build
 uv pip install -r requirements_test.txt
 ruff check . && ruff format --check . && mypy custom_components tests
 pytest tests/test_departures.py -k <name>   # only the affected tests while fixing

@@ -147,7 +147,9 @@ class NextDepartureSensor(_Base):
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_translation_key = "next_departure"
-    _unrecorded_attributes = frozenset({"departures"})
+    _unrecorded_attributes = frozenset(
+        {"departures", "realtime_status", "realtime_updated", "fast_refresh_until"}
+    )
 
     def __init__(
         self, coordinator: GtfsCommuteCoordinator, subentry: ConfigSubentry
@@ -179,6 +181,7 @@ class NextDepartureSensor(_Base):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the route and its next departures."""
         coordinator = self.coordinator
+        health = coordinator.health
         attributes: dict[str, Any] = {
             "origin": self._origin,
             "destination": self._destination,
@@ -186,6 +189,10 @@ class NextDepartureSensor(_Base):
                 departure.as_attribute()
                 for departure in coordinator.departures.get(self._subentry_id, [])
             ],
+            # For the card: the state of the feed this route belongs to.
+            "realtime_status": health.rt_status(dt_util.utcnow()),
+            "realtime_updated": _iso(health.rt_last_success),
+            "fast_refresh_until": _iso(coordinator.fast_until),
         }
         timetable = coordinator.state.timetable
         if timetable is not None:

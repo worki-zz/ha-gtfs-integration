@@ -1,0 +1,674 @@
+import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { property, state } from "lit/decorators.js";
+
+import { defineElement } from "./define";
+import { translator } from "./i18n";
+import { age, DELAY_NOTE_FROM, gtfsColor, selectRows, type Row } from "./model";
+import type { CardConfig, Departure, HassEntity, HomeAssistant } from "./types";
+
+export const CARD_TYPE = "gtfs-commute-card";
+const DOMAIN = "gtfs_commute";
+
+// While the card is visible it asks for fast refresh this long, again and
+// again (the action only lengthens a longer fast refresh, never shortens it).
+const VISIBLE_FAST_MINUTES = 5;
+const VISIBLE_FAST_EVERY = 4 * 60 * 1000;
+// The departures are fetched again at least this often.
+const FETCH_EVERY = 60 * 1000;
+// Departures searched ahead (minutes), as the route sensor does.
+const LOOKAHEAD = 1440;
+// Earlier trains reach back at most this far (minutes), as the action allows.
+const MAX_PAST = 720;
+
+export const DEFAULTS = {
+  count: 5,
+  hide_within: 0,
+  past_minutes: 60,
+  fast_while_visible: true,
+  refresh_button: true,
+  show_arrival: false,
+  compact: false,
+};
+
+type Config = CardConfig & typeof DEFAULTS;
+
+class GtfsCommuteCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+
+  @state() private _config?: Config;
+
+  @state() private _now = Date.now();
+
+  @state() private _fetched?: Departure[];
+
+  /** How many "Earlier trains" windows are shown (header taps). */
+  @state() private _pastSteps = 0;
+
+  /** Extra trains shown below (More taps). */
+  @state() private _extra = 0;
+
+  private _clock?: number;
+  private _fetching = false;
+  private _fetchedFor = "";
+  private _lastFetch = 0;
+  private _visible = false;
+  private _intersecting = false;
+  private _observer?: IntersectionObserver;
+  private _fastTimer?: number;
+  private _userStopped = false;
+
+  public static async getConfigElement(): Promise<HTMLElement> {
+    await import("./gtfs-commute-card-editor");
+    return document.createElement(`${CARD_TYPE}-editor`);
+  }
+
+  public static getStubConfig(hass: HomeAssistant): CardConfig {
+    const entity = Object.values(hass.entities).find(
+      (entry) => entry?.platform === DOMAIN && entry.translation_key === "next_departure",
+    );
+    return { type: `custom:${CARD_TYPE}`, entity: entity?.entity_id };
+  }
+
+  public setConfig(config: CardConfig): void {
+    if (!config) throw new Error("Invalid configuration");
+    this._config = { ...DEFAULTS, ...config };
+    this._fetchedFor = "";
+  }
+
+  public getCardSize(): number {
+    if (!this._config || this._config.compact) return 1;
+    return this._config.count + 2;
+  }
+
+  public override connectedCallback(): void {
+    super.connectedCallback();
+    this._clock = window.setInterval(() => {
+      this._now = Date.now();
+    }, 10000);
+    this._observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) this._intersecting = entry.isIntersecting;
+      this._setVisible(this._intersecting);
+    });
+    this._observer.observe(this);
+    document.addEventListener("visibilitychange", this._onPageVisibility);
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.clearInterval(this._clock);
+    this._observer?.disconnect();
+    this._observer = undefined;
+    document.removeEventListener("visibilitychange", this._onPageVisibility);
+    this._setVisible(false);
+  }
+
+  private _onPageVisibility = (): void => {
+    this._setVisible(this._intersecting);
+  };
+
+  private _setVisible(visible: boolean): void {
+    visible = visible && document.visibilityState === "visible";
+    if (visible === this._visible) return;
+    this._visible = visible;
+    window.clearInterval(this._fastTimer);
+    this._fastTimer = undefined;
+    if (!visible) {
+      this._userStopped = false;
+      return;
+    }
+    if (this._config?.fast_while_visible) {
+      this._keepFast();
+      this._fastTimer = window.setInterval(() => this._keepFast(), VISIBLE_FAST_EVERY);
+    }
+  }
+
+  private _keepFast(): void {
+    if (!this.hass || !this._config?.entity || this._userStopped) return;
+    if (!this._route()) return;
+    void this.hass
+      .callService(DOMAIN, "fast_refresh", {
+        entity_id: this._config.entity,
+        duration: VISIBLE_FAST_MINUTES,
+        extend: true,
+      })
+      .catch(() => undefined);
+  }
+
+  private _route(): HassEntity | undefined {
+    const entity = this._config?.entity;
+    const stateObj = entity ? this.hass?.states[entity] : undefined;
+    return stateObj && Array.isArray(stateObj.attributes.departures) ? stateObj : undefined;
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has("hass") || changed.has("_config") || changed.has("_now") || changed.has("_pastSteps")) {
+      this._maybeFetch();
+    }
+  }
+
+  /** Fetch every departure of the day when the route sensor changed. */
+  private _maybeFetch(): void {
+    const route = this._route();
+    if (!route || !this.hass || !this._config || this._fetching) return;
+    const before = this._pastMinutes();
+    const signature = `${route.entity_id}|${route.last_updated}|${before}`;
+    if (signature === this._fetchedFor && Date.now() - this._lastFetch < FETCH_EVERY) return;
+    this._fetching = true;
+    this._fetchedFor = signature;
+    this._lastFetch = Date.now();
+    this.hass
+      .callWS<{ response: { departures: Departure[] } }>({
+        type: "call_service",
+        domain: DOMAIN,
+        service: "get_departures",
+        service_data: { entity_id: route.entity_id, before, after: LOOKAHEAD },
+        return_response: true,
+      })
+      .then((result) => {
+        this._fetched = result.response.departures;
+      })
+      .catch(() => {
+        this._fetched = undefined;
+      })
+      .finally(() => {
+        this._fetching = false;
+      });
+  }
+
+  private _title(route: HassEntity): string {
+    if (this._config?.title) return this._config.title;
+    const entry = this.hass?.entities[route.entity_id];
+    const device = entry?.device_id ? this.hass?.devices[entry.device_id] : undefined;
+    return (
+      device?.name_by_user ||
+      device?.name ||
+      String(route.attributes.origin ?? route.attributes.friendly_name ?? "")
+    );
+  }
+
+  private _formatTime(value: Date): string {
+    const locale = this.hass?.locale;
+    const options: Intl.DateTimeFormatOptions = {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: locale?.time_format === "12" ? "h12" : "h23",
+    };
+    if (locale?.time_zone === "server" && this.hass?.config.time_zone) {
+      options.timeZone = this.hass.config.time_zone;
+    }
+    try {
+      return value.toLocaleTimeString(locale?.language ?? "en", options);
+    } catch {
+      return value.toTimeString().slice(0, 5);
+    }
+  }
+
+  private _toggleFast(fast: boolean): void {
+    if (!this.hass || !this._config?.entity) return;
+    this._userStopped = fast;
+    void this.hass.callService(DOMAIN, "fast_refresh", {
+      entity_id: this._config.entity,
+      ...(fast ? { duration: 0 } : {}),
+    });
+  }
+
+  private _pastMinutes(): number {
+    if (!this._config) return 0;
+    return Math.min(MAX_PAST, this._pastSteps * this._config.past_minutes);
+  }
+
+  private _earlier = (): void => {
+    if (this._config && this._config.past_minutes > 0 && this._pastMinutes() < MAX_PAST) {
+      this._pastSteps += 1;
+    }
+  };
+
+  private _more = (): void => {
+    if (this._config) this._extra += this._config.count;
+  };
+
+  private _less = (): void => {
+    this._pastSteps = 0;
+    this._extra = 0;
+  };
+
+  private _moreInfo(): void {
+    this.dispatchEvent(
+      new CustomEvent("hass-more-info", {
+        detail: { entityId: this._config?.entity },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  protected override render(): TemplateResult | typeof nothing {
+    if (!this._config || !this.hass) return nothing;
+    const t = translator(this.hass);
+    const entity = this._config.entity;
+    if (!entity) return this._message(t("no_entity"));
+    const route = this._route();
+    if (!route) return this._message(t("not_a_route", { entity }));
+
+    const attributes = route.attributes;
+    const departures = this._fetched ?? (attributes.departures as Departure[]);
+    const compact = this._config.compact;
+    const selection = selectRows(
+      departures,
+      this._now,
+      compact ? 1 : this._config.count + this._extra,
+      this._config.hide_within,
+      compact ? 0 : this._pastMinutes(),
+    );
+    const problem = attributes.problem as string | undefined;
+    const problemText =
+      problem && problem !== "timetable_pending"
+        ? t(`problem_${problem}` as Parameters<typeof t>[0], {
+            origin: String(attributes.origin ?? ""),
+            destination: String(attributes.destination ?? ""),
+          })
+        : problem
+          ? t("problem_timetable_pending")
+          : undefined;
+
+    if (compact) return this._renderCompact(route, selection.upcoming[0], selection.following, problemText);
+
+    const status = String(attributes.realtime_status ?? "");
+    const stale = status === "stale" || status === "error";
+    const fastUntil = attributes.fast_refresh_until as string | null | undefined;
+    const fast = !!fastUntil && new Date(fastUntil).getTime() > this._now;
+    const updated = age(attributes.realtime_updated as string | null, this._now);
+    const updatedText = updated ? t(`updated_${updated.unit}`, { n: updated.n }) : t("waiting");
+    const rows = [...selection.past, ...selection.upcoming];
+
+    return html`
+      <ha-card>
+        <div class="header">
+          <button class="avatar" @click=${this._earlier}>
+            <ha-icon icon="mdi:train"></ha-icon>
+          </button>
+          <div class="heading" @click=${this._earlier}>
+            <div class="title">${this._title(route)}</div>
+            <div class="subtitle ${stale ? "stale" : ""}">${updatedText}</div>
+          </div>
+          ${this._config.refresh_button
+            ? html`<button
+                class="refresh ${fast ? "fast" : ""}"
+                title=${fast ? t("fast_on") : t("fast_off")}
+                aria-label=${fast ? t("fast_on") : t("fast_off")}
+                @click=${() => this._toggleFast(fast)}
+              >
+                ${stale && !fast
+                  ? html`<span class="alert">!</span>`
+                  : html`<ha-icon icon=${fast ? "mdi:sync" : "mdi:refresh"}></ha-icon>`}
+              </button>`
+            : nothing}
+        </div>
+        ${problemText ? html`<div class="problem">${problemText}</div>` : nothing}
+        ${rows.map((row) => this._renderRow(row))}
+        ${!problemText && !selection.upcoming.length
+          ? html`<div class="empty">${t("no_trains")}</div>`
+          : nothing}
+        <div class="footer">
+          <button class="more" @click=${this._more}>${t("more")}</button>
+          ${this._pastSteps || this._extra
+            ? html`<button class="more" @click=${this._less}>${t("less")}</button>`
+            : nothing}
+        </div>
+      </ha-card>
+    `;
+  }
+
+  private _message(text: string): TemplateResult {
+    return html`<ha-card><div class="problem">${text}</div></ha-card>`;
+  }
+
+  private _badge(row: Row): TemplateResult {
+    const departure = row.departure;
+    const background = row.departed
+      ? "var(--disabled-text-color)"
+      : (gtfsColor(departure.color) ?? "var(--primary-color)");
+    const color = gtfsColor(departure.text_color) ?? "#ffffff";
+    return html`<span class="line" style="background:${background};color:${color}"
+      >${departure.line || departure.train}</span
+    >`;
+  }
+
+  private _platform(row: Row): TemplateResult {
+    const t = translator(this.hass);
+    const departure = row.departure;
+    if (departure.cancelled) return html`<span class="cancelled">${t("cancelled")}</span>`;
+    const kind = !departure.platform
+      ? "none"
+      : row.departed
+        ? "departed"
+        : departure.platform_changed
+          ? "changed"
+          : "realtime";
+    return html`<span class="platform ${kind}">${departure.platform ?? ""}</span>`;
+  }
+
+  private _timeClass(row: Row): string {
+    const departure = row.departure;
+    if (row.departed) return "departed";
+    if (departure.cancelled) return "late struck";
+    if (row.late) return "late";
+    return departure.realtime ? "on-time" : "";
+  }
+
+  private _renderRow(row: Row): TemplateResult {
+    const t = translator(this.hass);
+    const departure = row.departure;
+    const notes: string[] = [];
+    if (row.departed) {
+      notes.push(row.leftMinutes ? t("departed", { n: row.leftMinutes }) : t("departed_now"));
+    } else if (row.late && (departure.delay ?? 0) >= DELAY_NOTE_FROM) {
+      notes.push(t("delayed", { n: departure.delay ?? 0 }));
+    }
+    if (departure.platform_changed && !departure.cancelled && !row.departed) {
+      notes.push(t("platform_changed"));
+    }
+    if (this._config?.show_arrival && !departure.cancelled) {
+      notes.push(t("arrives", { time: this._formatTime(row.arrival) }));
+    }
+    return html`
+      <div class="row ${row.departed ? "is-departed" : ""}">
+        <div>
+          <div class="time ${this._timeClass(row)}">${this._formatTime(row.time)}</div>
+          ${row.late ? html`<div class="scheduled">${this._formatTime(row.scheduled)}</div>` : nothing}
+        </div>
+        ${this._badge(row)}
+        <div class="text">
+          <div class="headsign">${departure.headsign}</div>
+          ${notes.length ? html`<div class="note">${notes.join(" · ")}</div>` : nothing}
+        </div>
+        ${this._platform(row)}
+      </div>
+    `;
+  }
+
+  private _renderCompact(
+    route: HassEntity,
+    row: Row | undefined,
+    following: Row | undefined,
+    problemText: string | undefined,
+  ): TemplateResult {
+    const t = translator(this.hass);
+    if (!row) {
+      return html`<ha-card class="compact-card">
+        <div class="problem">${problemText ?? t("no_trains")}</div>
+      </ha-card>`;
+    }
+    const departure = row.departure;
+    const notes: string[] = [];
+    if (following) notes.push(t("then", { time: this._formatTime(following.time) }));
+    notes.push(t("towards", { headsign: departure.headsign }));
+    const title = this._config?.title || String(route.attributes.destination ?? "");
+    return html`
+      <ha-card class="compact-card" @click=${this._moreInfo}>
+        <div class="row compact">
+          <div>
+            <div class="time ${this._timeClass(row)}">${this._formatTime(row.time)}</div>
+            ${row.late ? html`<div class="scheduled">${this._formatTime(row.scheduled)}</div>` : nothing}
+          </div>
+          ${this._badge(row)}
+          <div class="text">
+            <div class="headsign title">${title}</div>
+            <div class="note">${notes.join(" · ")}</div>
+          </div>
+          ${this._platform(row)}
+        </div>
+      </ha-card>
+    `;
+  }
+
+  static override styles = css`
+    :host {
+      display: block;
+    }
+    ha-card {
+      overflow: hidden;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 8px 12px 16px;
+    }
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 20px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12);
+      color: var(--primary-color);
+    }
+    .heading {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .subtitle {
+      font-size: 12px;
+      line-height: 16px;
+      margin-top: 2px;
+      color: var(--secondary-text-color);
+    }
+    .subtitle.stale {
+      color: var(--error-color);
+    }
+    .refresh {
+      width: 40px;
+      height: 40px;
+      border-radius: 20px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--secondary-text-color);
+    }
+    .refresh.fast {
+      color: var(--success-color);
+    }
+    .refresh.fast ha-icon {
+      animation: spin 1.6s linear infinite;
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    .alert {
+      width: 24px;
+      height: 24px;
+      border-radius: 12px;
+      background: var(--error-color);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 52px auto minmax(0, 1fr) auto;
+      column-gap: 12px;
+      align-items: center;
+      padding: 10px 16px;
+      min-height: 48px;
+      box-sizing: border-box;
+      border-top: 1px solid var(--divider-color);
+    }
+    .row.compact {
+      border-top: none;
+      padding: 12px 16px;
+      grid-template-columns: 56px auto minmax(0, 1fr) auto;
+    }
+    .compact-card {
+      cursor: pointer;
+    }
+    .time {
+      font-size: 18px;
+      font-weight: 500;
+      line-height: 22px;
+      font-variant-numeric: tabular-nums;
+      color: var(--primary-text-color);
+    }
+    .compact .time {
+      font-size: 20px;
+      line-height: 24px;
+    }
+    .time.on-time {
+      color: var(--success-color);
+    }
+    .time.late {
+      color: var(--error-color);
+    }
+    .time.struck {
+      text-decoration: line-through;
+    }
+    .time.departed {
+      color: var(--disabled-text-color);
+    }
+    .scheduled {
+      font-size: 12px;
+      line-height: 14px;
+      color: var(--secondary-text-color);
+      text-decoration: line-through;
+      font-variant-numeric: tabular-nums;
+    }
+    .line {
+      min-width: 28px;
+      height: 28px;
+      box-sizing: border-box;
+      padding: 0 5px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      line-height: 18px;
+      font-weight: 700;
+    }
+    .text {
+      min-width: 0;
+    }
+    .headsign {
+      font-size: 15px;
+      line-height: 20px;
+      color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .headsign.title {
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .note {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .is-departed .headsign,
+    .is-departed .note,
+    .is-departed .scheduled {
+      color: var(--disabled-text-color);
+    }
+    .platform {
+      width: 28px;
+      height: 28px;
+      box-sizing: border-box;
+      border: 1.5px solid var(--primary-text-color);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--primary-text-color);
+      font-variant-numeric: tabular-nums;
+    }
+    .platform.none {
+      border-color: transparent;
+    }
+    .platform.realtime {
+      border-color: var(--success-color);
+      color: var(--success-color);
+    }
+    .platform.changed {
+      border-color: var(--warning-color);
+      color: var(--warning-color);
+      background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.12);
+    }
+    .platform.departed {
+      border-color: var(--disabled-text-color);
+      color: var(--disabled-text-color);
+    }
+    .cancelled {
+      height: 28px;
+      box-sizing: border-box;
+      padding: 0 8px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      background: var(--error-color);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .problem,
+    .empty {
+      padding: 12px 16px;
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--primary-text-color);
+    }
+    .problem {
+      margin: 0 16px 12px;
+      border-radius: 8px;
+      background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.12);
+    }
+    ha-card > .problem:first-child {
+      margin-top: 12px;
+    }
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 16px 8px;
+      border-top: 1px solid var(--divider-color);
+    }
+    .more {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--primary-color);
+      padding: 8px 0;
+    }
+  `;
+}
+
+defineElement(CARD_TYPE, GtfsCommuteCard);

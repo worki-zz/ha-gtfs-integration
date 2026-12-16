@@ -41,6 +41,7 @@ class Departure:
     platform_stop_id: str | None
     cancelled: bool
     realtime: bool
+    platform_changed: bool = False
 
     def as_attribute(self) -> dict[str, Any]:
         """Return the departure as a state attribute entry."""
@@ -54,11 +55,14 @@ class Departure:
             "train": self.train,
             "line": self.line,
             "color": self.color,
+            "text_color": self.text_color,
             "headsign": self.headsign,
             "platform": self.platform,
+            "platform_changed": self.platform_changed,
             "cancelled": self.cancelled,
             "realtime": self.realtime,
             "trip_id": self.trip_id,
+            "service_date": self.service_date,
         }
 
 

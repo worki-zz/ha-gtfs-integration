@@ -4,13 +4,23 @@ fast_refresh:
       selector:
         config_entry:
           integration: gtfs_commute
+    entity_id:
+      selector:
+        entity:
+          integration: gtfs_commute
+          domain: sensor
+          device_class: timestamp
     duration:
       selector:
         number:
-          min: 1
+          min: 0
           max: 720
           unit_of_measurement: min
           mode: box
+    extend:
+      default: false
+      selector:
+        boolean:
 
 get_departures:
   fields:

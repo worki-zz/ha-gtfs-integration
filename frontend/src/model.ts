@@ -1,0 +1,94 @@
+// Which departures the card shows, and how each one looks. No DOM here.
+import type { Departure } from "./types";
+
+/** A note under the destination needs at least this much delay (minutes). */
+export const DELAY_NOTE_FROM = 10;
+
+export interface Row {
+  key: string;
+  departure: Departure;
+  /** Time shown: expected, or scheduled for a cancelled train. */
+  time: Date;
+  scheduled: Date;
+  arrival: Date;
+  departed: boolean;
+  late: boolean;
+  /** Minutes since the train left (departed rows only). */
+  leftMinutes: number;
+}
+
+export function rowKey(departure: Departure): string {
+  return `${departure.trip_id}|${departure.service_date ?? departure.scheduled_departure}`;
+}
+
+export function toRow(departure: Departure, now: number): Row {
+  const scheduled = new Date(departure.scheduled_departure);
+  const expected = new Date(departure.expected_departure);
+  const time = departure.cancelled ? scheduled : expected;
+  const departed = time.getTime() < now;
+  return {
+    key: rowKey(departure),
+    departure,
+    time,
+    scheduled,
+    arrival: new Date(departure.expected_arrival),
+    departed,
+    late: !departure.cancelled && (departure.delay ?? 0) > 0,
+    leftMinutes: Math.max(0, Math.floor((now - time.getTime()) / 60000)),
+  };
+}
+
+export interface Selection {
+  /** Departed trains (only with the earlier trains shown), oldest first. */
+  past: Row[];
+  /** Trains still to leave, after the hide filter, at most ``count``. */
+  upcoming: Row[];
+  /** The train after the last upcoming one (for "then" on the compact card). */
+  following?: Row;
+}
+
+/**
+ * Pick the rows of the card from every known departure.
+ *
+ * @param pastMinutes departed trains are shown this far back (0: none)
+ * @param hideWithin trains leaving sooner than this many minutes are hidden
+ */
+export function selectRows(
+  departures: Departure[],
+  now: number,
+  count: number,
+  hideWithin: number,
+  pastMinutes: number,
+): Selection {
+  const seen = new Set<string>();
+  const rows: Row[] = [];
+  for (const departure of departures) {
+    const row = toRow(departure, now);
+    if (!seen.has(row.key)) {
+      seen.add(row.key);
+      rows.push(row);
+    }
+  }
+  rows.sort((a, b) => a.time.getTime() - b.time.getTime());
+  const past = rows.filter(
+    (row) => row.departed && pastMinutes > 0 && row.leftMinutes <= pastMinutes,
+  );
+  const ahead = rows.filter(
+    (row) => !row.departed && row.time.getTime() - now >= hideWithin * 60000,
+  );
+  return { past, upcoming: ahead.slice(0, count), following: ahead[count] };
+}
+
+/** "Updated ... ago" in seconds, minutes or hours. */
+export function age(updated: string | null | undefined, now: number) {
+  if (!updated) return undefined;
+  const seconds = Math.max(0, Math.round((now - new Date(updated).getTime()) / 1000));
+  if (seconds < 60) return { unit: "sec" as const, n: seconds };
+  if (seconds < 3600) return { unit: "min" as const, n: Math.floor(seconds / 60) };
+  return { unit: "hour" as const, n: Math.floor(seconds / 3600) };
+}
+
+/** A GTFS colour (hex without #) as CSS, or undefined. */
+export function gtfsColor(value: string | null | undefined): string | undefined {
+  return value && /^[0-9a-fA-F]{6}$/.test(value) ? `#${value}` : undefined;
+}

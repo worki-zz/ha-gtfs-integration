@@ -5,3 +5,4 @@ gtfs-realtime-bindings==3.0.0
 ruff==0.17.5
 mypy==2.4.1
 types-protobuf
+home-assistant-frontend==20260930.5
