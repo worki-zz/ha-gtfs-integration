@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
+
+Card fixes.
 
 ### Fixed
 
@@ -11,6 +13,7 @@
 - Card text and element sizes follow the tile card (14 px text, 24 px line badge and platform box, 36 px icon).
 - Header: shows *Not updated for N min* only when the realtime data is not live; nothing under the title while it is.
 - The icon and title form one tap area with a ripple; the refresh, reset and More buttons are Home Assistant buttons.
+- Even spacing between time, line badge and destination; more room beside the line number.
 - A train shown while the card is open stays (grey) after it leaves, instead of disappearing; at most one such train.
 
 ## 0.3.0
