@@ -72,7 +72,6 @@ hide_within: 0            # hide trains leaving within this many minutes
 past_minutes: 60          # earlier trains per tap on the icon or title
 fast_while_visible: true  # keep fast refresh on while the card is on screen
 refresh_button: true      # top right: start or stop fast refresh
-show_arrival: false       # arrival time under the destination
 compact: false            # only the next train
 ```
 

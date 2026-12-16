@@ -26,7 +26,6 @@ export const DEFAULTS = {
   past_minutes: 60,
   fast_while_visible: true,
   refresh_button: true,
-  show_arrival: false,
   compact: false,
 };
 
@@ -370,9 +369,6 @@ class GtfsCommuteCard extends LitElement {
     if (departure.platform_changed && !departure.cancelled && !row.departed) {
       notes.push(t("platform_changed"));
     }
-    if (this._config?.show_arrival && !departure.cancelled) {
-      notes.push(t("arrives", { time: this._formatTime(row.arrival) }));
-    }
     return html`
       <div class="row ${row.departed ? "is-departed" : ""}">
         <div>
@@ -404,8 +400,7 @@ class GtfsCommuteCard extends LitElement {
     const departure = row.departure;
     const notes: string[] = [];
     if (following) notes.push(t("then", { time: this._formatTime(following.time) }));
-    notes.push(t("towards", { headsign: departure.headsign }));
-    const title = this._config?.title || String(route.attributes.destination ?? "");
+    notes.push(t("towards", { headsign: String(route.attributes.destination ?? "") }));
     return html`
       <ha-card class="compact-card" @click=${this._moreInfo}>
         <div class="row compact">
@@ -415,7 +410,7 @@ class GtfsCommuteCard extends LitElement {
           </div>
           ${this._badge(row)}
           <div class="text">
-            <div class="headsign title">${title}</div>
+            <div class="headsign title">${departure.headsign}</div>
             <div class="note">${notes.join(" · ")}</div>
           </div>
           ${this._platform(row)}

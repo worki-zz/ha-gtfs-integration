@@ -39,7 +39,6 @@ const SCHEMA: SchemaItem[] = [
   },
   { name: "fast_while_visible", selector: { boolean: {} } },
   { name: "refresh_button", selector: { boolean: {} } },
-  { name: "show_arrival", selector: { boolean: {} } },
   { name: "compact", selector: { boolean: {} } },
 ];
 
