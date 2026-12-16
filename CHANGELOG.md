@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+### Changed
+
+- A platform from the provider that differs from the train's usual platform counts as changed (`platform_changed`; amber on the card, *Platform changed* in live notifications).
+
 ## 0.7.0
 
 History and statistics.

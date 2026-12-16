@@ -541,16 +541,28 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
     def _mark_platform_changes(
         self, route: RouteConfig, departures: list[Departure]
     ) -> None:
-        """Flag the departures whose platform changed after it was first given."""
+        """Flag the departures whose platform changed.
+
+        Changed after it was first given, or differs from the platform the
+        train leaves from on (almost) every day.
+        """
         for departure in departures:
             item = self._platform_seen.get(
                 f"{departure.trip_id}|{departure.service_date}|{route.origin}"
             )
             departure.platform_changed = bool(
-                item
-                and departure.platform
-                and item.get("platform_changed_from")
-                and item["platform"] == departure.platform
+                departure.platform
+                and (
+                    (
+                        item
+                        and item.get("platform_changed_from")
+                        and item["platform"] == departure.platform
+                    )
+                    or (
+                        departure.usual_platform
+                        and departure.usual_platform != departure.platform
+                    )
+                )
             )
 
     def _log_platforms(self, now: datetime) -> None:
