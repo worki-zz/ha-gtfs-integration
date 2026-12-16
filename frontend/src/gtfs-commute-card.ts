@@ -17,6 +17,9 @@ const VISIBLE_FAST_EVERY = 5 * 60 * 1000;
 const FETCH_EVERY = 60 * 1000;
 // Departures searched ahead (minutes), as the route sensor does.
 const LOOKAHEAD = 1440;
+// Realtime data counts as live until the normal refresh interval plus this
+// (a refresh takes a few seconds after the interval is over).
+const LIVE_GRACE = 60 * 1000;
 // Earlier trains reach back at most this far (minutes), as the action allows.
 const MAX_PAST = 720;
 
@@ -211,6 +214,17 @@ class GtfsCommuteCard extends LitElement {
     });
   }
 
+  /**
+   * Realtime data is live while it is not older than the feed's normal
+   * refresh interval; otherwise the card shows it without live colours.
+   */
+  private _isLive(attributes: Record<string, unknown>): boolean {
+    const updated = attributes.realtime_updated as string | null | undefined;
+    if (!updated) return false;
+    const interval = Number(attributes.normal_interval ?? 5) * 60 * 1000;
+    return this._now - new Date(updated).getTime() <= interval + LIVE_GRACE;
+  }
+
   private _pastMinutes(): number {
     if (!this._config) return 0;
     return Math.min(MAX_PAST, this._pastSteps * this._config.past_minutes);
@@ -270,18 +284,29 @@ class GtfsCommuteCard extends LitElement {
           ? t("problem_timetable_pending")
           : undefined;
 
-    if (compact) return this._renderCompact(route, selection.upcoming[0], selection.following, problemText);
+    if (compact) {
+      return this._renderCompact(
+        route,
+        selection.upcoming[0],
+        selection.following,
+        problemText,
+        !this._isLive(attributes),
+      );
+    }
 
-    const status = String(attributes.realtime_status ?? "");
-    const stale = status === "stale" || status === "error";
+    const stale = !this._isLive(attributes);
     const fastUntil = attributes.fast_refresh_until as string | null | undefined;
     const fast = !!fastUntil && new Date(fastUntil).getTime() > this._now;
     const updated = age(attributes.realtime_updated as string | null, this._now);
-    const updatedText = updated ? t(`updated_${updated.unit}`, { n: updated.n }) : t("waiting");
+    const updatedText = !updated
+      ? t("waiting")
+      : stale
+        ? t(`not_updated_${updated.unit}`, { n: updated.n })
+        : t(`updated_${updated.unit}`, { n: updated.n });
     const rows = [...selection.past, ...selection.upcoming];
 
     return html`
-      <ha-card>
+      <ha-card class=${stale ? "not-live" : ""}>
         <div class="header">
           <button class="avatar" @click=${this._earlier}>
             <ha-icon icon="mdi:train"></ha-icon>
@@ -390,6 +415,7 @@ class GtfsCommuteCard extends LitElement {
     row: Row | undefined,
     following: Row | undefined,
     problemText: string | undefined,
+    stale: boolean,
   ): TemplateResult {
     const t = translator(this.hass);
     if (!row) {
@@ -402,7 +428,7 @@ class GtfsCommuteCard extends LitElement {
     if (following) notes.push(t("then", { time: this._formatTime(following.time) }));
     notes.push(t("towards", { headsign: String(route.attributes.destination ?? "") }));
     return html`
-      <ha-card class="compact-card" @click=${this._moreInfo}>
+      <ha-card class="compact-card ${stale ? "not-live" : ""}" @click=${this._moreInfo}>
         <div class="row compact">
           <div>
             <div class="time ${this._timeClass(row)}">${this._formatTime(row.time)}</div>
@@ -646,6 +672,20 @@ class GtfsCommuteCard extends LitElement {
       color: #ffffff;
       font-size: 13px;
       font-weight: 500;
+    }
+    /* Not live: no realtime colours. */
+    .not-live .time.on-time,
+    .not-live .time.late,
+    .not-live .platform.realtime,
+    .not-live .platform.changed {
+      color: var(--primary-text-color);
+      border-color: var(--primary-text-color);
+      background: none;
+    }
+    .not-live .cancelled {
+      background: none;
+      color: var(--primary-text-color);
+      border: 1.5px solid var(--primary-text-color);
     }
     .problem,
     .empty {

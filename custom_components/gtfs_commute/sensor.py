@@ -148,7 +148,13 @@ class NextDepartureSensor(_Base):
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_translation_key = "next_departure"
     _unrecorded_attributes = frozenset(
-        {"departures", "realtime_status", "realtime_updated", "fast_refresh_until"}
+        {
+            "departures",
+            "realtime_status",
+            "realtime_updated",
+            "fast_refresh_until",
+            "normal_interval",
+        }
     )
 
     def __init__(
@@ -193,6 +199,7 @@ class NextDepartureSensor(_Base):
             "realtime_status": health.rt_status(dt_util.utcnow()),
             "realtime_updated": _iso(health.rt_last_success),
             "fast_refresh_until": _iso(coordinator.fast_until),
+            "normal_interval": round(coordinator.normal_interval.total_seconds() / 60),
         }
         timetable = coordinator.state.timetable
         if timetable is not None:
