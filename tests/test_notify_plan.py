@@ -1,0 +1,282 @@
+"""Tests of the live notification planner (pure)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from custom_components.gtfs_commute.notify_plan import (
+    AMBER,
+    CLEAR,
+    GREEN,
+    ICON_CANCELLED,
+    ICON_CHANGED,
+    ICON_ON_TRAIN,
+    MAX_TAG,
+    RED,
+    STATION,
+    TRAIN,
+    WAY,
+    WHITE,
+    Clear,
+    Memory,
+    Notification,
+    RideView,
+    Situation,
+    TrainView,
+    payload,
+    plan,
+    tag_for,
+)
+
+TZ = ZoneInfo("Europe/Budapest")
+NOW = datetime(2026, 12, 16, 14, 20, tzinfo=TZ)
+ROUTE = "01JFROUTE0000000000000000A"
+
+S12 = TrainView(
+    key="trip1|20261216",
+    line="S12",
+    departure=datetime(2026, 12, 16, 14, 32, tzinfo=TZ),
+    delay=0,
+    platform=None,
+    platform_changed=False,
+    cancelled=False,
+)
+
+
+def _way(**changes: object) -> Situation:
+    base = Situation(
+        person="kristof",
+        route=ROUTE,
+        phase=WAY,
+        origin="Biatorbágy",
+        destination="Budapest-Kelenföld",
+        live=True,
+        now=NOW,
+        train=S12,
+        next_departure=datetime(2026, 12, 16, 14, 47, tzinfo=TZ),
+    )
+    return replace(base, **changes)  # type: ignore[arg-type]
+
+
+def _late(minutes: int, **changes: object) -> TrainView:
+    return replace(
+        S12,
+        delay=minutes,
+        departure=S12.departure + timedelta(minutes=minutes),
+        **changes,  # type: ignore[arg-type]
+    )
+
+
+def _one(items: list[Notification | Clear]) -> Notification:
+    assert len(items) == 1
+    item = items[0]
+    assert isinstance(item, Notification)
+    return item
+
+
+def _text(item: Notification) -> str:
+    return str(payload(item, android=False)["message"])
+
+
+def test_on_the_way_on_time_is_silent() -> None:
+    memory = Memory()
+    item = _one(plan(_way(), memory))
+    assert item.title == "S12 from Biatorbágy"
+    assert item.critical_text == "14:32"
+    assert _text(item) == "Next 14:47"
+    assert item.color == GREEN
+    assert not item.sound
+    assert item.relevance == 0.5
+    # Nothing changed: nothing is sent.
+    assert plan(_way(), memory) == []
+
+
+def test_first_delay_silent_then_change_sounds() -> None:
+    memory = Memory()
+    plan(_way(), memory)
+    item = _one(plan(_way(train=_late(7)), memory))
+    assert not item.sound
+    assert item.critical_text == "14:39"
+    assert _text(item) == "Delay: +7 min\nNext 14:47"
+    assert item.color == RED
+    # +8: below the threshold, updated silently.
+    item = _one(plan(_way(train=_late(8)), memory))
+    assert not item.sound
+    # +9 is 2 more than the last sounded (+7): sounds.
+    item = _one(plan(_way(train=_late(9)), memory))
+    assert item.sound
+    # Threshold option.
+    item = _one(plan(_way(train=_late(11), delay_threshold=5), memory))
+    assert not item.sound
+
+
+def test_no_live_data() -> None:
+    item = _one(plan(_way(live=False), Memory()))
+    assert _text(item) == "No live data\nNext 14:47"
+    assert item.color == WHITE
+    assert item.relevance == 0.3
+
+
+def test_arriving_at_station_shows_platform_with_sound() -> None:
+    memory = Memory()
+    plan(_way(train=_late(7, platform="3")), memory)
+    item = _one(plan(_way(phase=STATION, train=_late(7, platform="3")), memory))
+    assert item.sound
+    assert item.critical_text == "Pl 3"
+    assert _text(item) == "Platform 3 · Delay: +7 min\nNext 14:47"
+    assert item.relevance == 0.8
+    # After a minute the time is back, silently.
+    later = NOW + timedelta(minutes=1, seconds=1)
+    item = _one(
+        plan(_way(phase=STATION, train=_late(7, platform="3"), now=later), memory)
+    )
+    assert not item.sound
+    assert item.critical_text == "14:39"
+
+
+def test_arriving_without_platform_is_silent() -> None:
+    memory = Memory()
+    plan(_way(), memory)
+    item = _one(plan(_way(phase=STATION), memory))
+    assert not item.sound
+    assert item.critical_text == "14:32"
+    assert _text(item) == "Platform not known yet\nNext 14:47"
+    # The platform announced later: silent, no "Pl N".
+    item = _one(plan(_way(phase=STATION, train=replace(S12, platform="3")), memory))
+    assert not item.sound
+    assert item.critical_text == "14:32"
+    late = _one(plan(_way(phase=STATION, train=_late(7)), Memory(phase=STATION)))
+    assert _text(late) == "Delay: +7 min · platform not known yet\nNext 14:47"
+
+
+def test_platform_change_at_station() -> None:
+    memory = Memory()
+    plan(_way(phase=STATION, train=replace(S12, platform="3")), memory)
+    changed = replace(S12, platform="5", platform_changed=True)
+    item = _one(plan(_way(phase=STATION, train=changed), memory))
+    assert item.sound
+    assert item.critical_text == "Pl 5"
+    assert item.icon == ICON_CHANGED
+    assert item.color == AMBER
+    assert item.relevance == 1.0
+    assert _text(item) == "Platform changed to 5\nNext 14:47"
+    android = payload(item, android=True)["message"]
+    assert '<font color="#FFC107">5</font>' in android
+    # 3 minutes later: the time and the train icon again.
+    later = NOW + timedelta(minutes=3, seconds=1)
+    item = _one(plan(_way(phase=STATION, train=changed, now=later), memory))
+    assert item.critical_text == "14:32"
+    assert item.color == GREEN
+    assert not item.sound
+
+
+def test_cancelled_at_station_sounds() -> None:
+    memory = Memory()
+    plan(_way(phase=STATION), memory)
+    item = _one(plan(_way(phase=STATION, train=replace(S12, cancelled=True)), memory))
+    assert item.sound
+    assert item.icon == ICON_CANCELLED
+    assert item.critical_text == "Cancelled"
+    assert _text(item) == "Cancelled · S12 14:32\nNext 14:47"
+
+
+def test_next_train_same_line_updates_in_place_silently() -> None:
+    memory = Memory()
+    first = _one(plan(_way(train=_late(7)), memory))
+    following = replace(S12, key="trip2|20261216", delay=0)
+    item = _one(plan(_way(train=following), memory))
+    assert item.tag == first.tag
+    assert not item.sound
+
+
+def test_other_line_clears_and_starts_new_item() -> None:
+    memory = Memory()
+    first = _one(plan(_way(), memory))
+    items = plan(_way(train=replace(S12, key="trip3|20261216", line="G43")), memory)
+    assert items[0] == Clear(first.tag)
+    assert isinstance(items[1], Notification)
+    assert items[1].title == "G43 from Biatorbágy"
+
+
+def test_idle_clears() -> None:
+    memory = Memory()
+    first = _one(plan(_way(), memory))
+    assert plan(None, memory) == [Clear(first.tag)]
+    assert memory.tag is None
+    assert plan(None, memory) == []
+
+
+def _ride(**changes: object) -> Situation:
+    ride = RideView(
+        key="trip1|20261216",
+        line="S12",
+        arrival=datetime(2026, 12, 16, 14, 58, tzinfo=TZ),
+        delay=0,
+        next_stop="Törökbálint",
+        progress=8,
+        progress_max=26,
+    )
+    return _way(phase=TRAIN, train=None, ride=replace(ride, **changes))  # type: ignore[arg-type]
+
+
+def test_boarding_clears_station_item_and_starts_ride() -> None:
+    memory = Memory()
+    station = _one(plan(_way(phase=STATION), memory))
+    items = plan(_ride(), memory)
+    assert items[0] == Clear(station.tag)
+    ride = items[1]
+    assert isinstance(ride, Notification)
+    assert ride.title == "S12 to Budapest-Kelenföld"
+    assert ride.critical_text == "14:58"
+    assert ride.icon == ICON_ON_TRAIN
+    assert _text(ride) == "Next stop Törökbálint"
+    assert ride.progress == (8, 26)
+    assert ride.relevance == 0.6
+
+
+def test_ride_delay_change_sounds() -> None:
+    memory = Memory()
+    plan(_ride(delay=1), memory)
+    item = _one(plan(_ride(delay=3, next_stop="Budaörs"), memory))
+    assert item.sound
+    assert _text(item) == "Delay: +3 min\nNext stop Budaörs"
+    assert item.color == RED
+
+
+def test_tag_is_valid() -> None:
+    tag = tag_for("kristof", ROUTE, "S12")
+    assert tag.startswith("gtfs_commute_kristof_")
+    long = tag_for("a" * 40, ROUTE, "36259162|20261216")
+    assert len(long) <= MAX_TAG
+    assert all(c.isalnum() or c in "_-" for c in long)
+
+
+def test_payload_per_os() -> None:
+    item = _one(plan(_way(train=_late(12)), Memory()))
+    ios = payload(item, android=False, url="/lovelace/trains")
+    assert ios["title"] == "S12 from Biatorbágy"
+    assert ios["message"] == "Delay: +12 min\nNext 14:47"
+    assert ios["data"] == {
+        "tag": item.tag,
+        "live_update": True,
+        "critical_text": "14:44",
+        "notification_icon": "mdi:train",
+        "notification_icon_color": RED,
+        "silent": True,
+        "relevance_score": 0.7,
+        "url": "/lovelace/trains",
+    }
+    android = payload(item, android=True, url="/lovelace/trains")
+    assert android["message"] == (
+        'Delay: <b><font color="#F44336">+12 min</font></b><br>Next 14:47'
+    )
+    assert android["data"]["color"] == RED
+    assert android["data"]["alert_once"] is True
+    assert android["data"]["clickAction"] == "/lovelace/trains"
+    assert "progress" not in android["data"]
+    assert payload(Clear("x"), android=True) == {
+        "message": CLEAR,
+        "data": {"tag": "x"},
+    }

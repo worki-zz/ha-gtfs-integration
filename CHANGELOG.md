@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+Live train notifications.
+
+### Added
+
+- **Live notifications** sent by the integration to the Companion app: a Live Activity on iOS, a Live Update on Android. On the way and at the station: the train, its expected time, delay, platform and the next train; on the train: the arrival time, delay and next stop (Android with a progress bar). Sounds only for what matters: a delay change, a platform change, a cancellation at the station, and the platform on arrival.
+- Feed options: **Live notifications for** (everyone followed by default) and **Notification opens** (dashboard path).
+- Route options: **Delay change that sounds** (2 min) and **Missed train after** (2 min).
+- Action `gtfs_commute.follow_route`: live notifications of a route for a while, wherever the person is.
+- Diagnostics: live notification state (no positions or device names).
+
 ## 0.5.2
 
 ### Fixed

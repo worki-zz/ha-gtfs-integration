@@ -20,6 +20,8 @@ from homeassistant.helpers.typing import ConfigType
 from .client import FeedClient, Pacer
 from .const import (
     CONF_API_KEY,
+    CONF_NOTIFY_PATH,
+    CONF_NOTIFY_PERSONS,
     CONF_PERSONS,
     CONF_PROVIDER,
     DATA_FOLDER,
@@ -29,6 +31,7 @@ from .const import (
 )
 from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
 from .frontend_setup import async_register_card
+from .notifier import LiveNotifier
 from .providers import PROVIDERS
 from .services import async_setup_services
 from .tracker import TravelTracker
@@ -58,15 +61,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) 
     coordinator = GtfsCommuteCoordinator(hass, entry, client)
     await coordinator.async_load()
     entry.runtime_data = coordinator
-    tracker = TravelTracker(
-        hass, coordinator, list(entry.options.get(CONF_PERSONS, []))
-    )
+    persons = list(entry.options.get(CONF_PERSONS, []))
+    tracker = TravelTracker(hass, coordinator, persons)
     coordinator.tracker = tracker
+    notifier = LiveNotifier(
+        hass,
+        coordinator,
+        list(entry.options.get(CONF_NOTIFY_PERSONS, persons)),
+        entry.options.get(CONF_NOTIFY_PATH),
+    )
+    coordinator.notifier = notifier
 
     await coordinator.async_config_entry_first_refresh()
     await coordinator.async_restore_fast()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(tracker.async_start())
+    entry.async_on_unload(notifier.async_start())
 
     entry.async_create_background_task(
         hass, coordinator.async_ensure_timetable(), f"{entry.entry_id} timetable"

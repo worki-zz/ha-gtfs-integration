@@ -81,6 +81,33 @@ without getting closer. While anyone is not `idle`, fast refresh is kept on.
 `on_train` is an estimate from positions and train times; a car leaving the
 station towards the arrival station as a train leaves looks the same.
 
+## Live notifications
+
+People in the feed's **Live notifications for** option (by default everyone
+followed) get a Live Activity (iOS) or a Live Update (Android 16+) on their
+Companion app while they travel. Their phones are found from the person's
+device trackers; nothing else to set up.
+
+| Phase | Title | Short status | Message |
+| --- | --- | --- | --- |
+| Approaching | *S12 from Biatorbágy* | departure time | *Delay: +12 min* · *Next 14:47* |
+| At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *Platform 3 · Delay: +7 min* · *Next 14:47* |
+| On the train | *S12 to Budapest-Kelenföld* | arrival time | *Delay: +3 min* · *Next stop Budaörs* (Android: progress bar) |
+
+Only the expected times are shown, never the scheduled ones (except with
+*No live data*, when the realtime data is older than the normal interval plus
+a minute). The icon is green on time, red late, amber after a platform change.
+A sound plays when the delay changes by at least the route's **Delay change
+that sounds** (2 minutes by default; the first delay is silent), on a
+platform change, a cancellation at the station, and on arriving at the
+station once the platform is known. The next train of the same line updates
+the item in place; a train is given up **Missed train after** minutes (2 by
+default) after it left. Boarding replaces the item with the train's; it is
+removed on arrival or on leaving the area. A tap opens the feed's
+**Notification opens** dashboard path.
+
+To get them away from the station, call `gtfs_commute.follow_route`.
+
 ## Card
 
 The **GTFS Commute** card is in the dashboard's card picker; nothing to add
@@ -124,6 +151,9 @@ still works as a single route.
   `entity_id` (a route's sensor), `duration` (minutes; `0` turns it off) and
   `extend` (only lengthen a running fast refresh).
 - `gtfs_commute.get_departures`: the departures of a route in a time window.
+- `gtfs_commute.follow_route`: live notifications of a route's next trains for
+  `duration` minutes (60 by default; `0` stops), to `person` or the user who
+  calls it, wherever they are. Also keeps fast refresh on for that long.
 
 ```yaml
 action: gtfs_commute.get_departures

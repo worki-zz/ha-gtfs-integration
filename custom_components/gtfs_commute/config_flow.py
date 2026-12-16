@@ -35,19 +35,25 @@ from .client import FeedAuthError, FeedClient, FeedHttpError, Pacer
 from .const import (
     CONF_API_KEY,
     CONF_APPROACH_RADIUS,
+    CONF_DELAY_THRESHOLD,
     CONF_DEPARTURES,
     CONF_DESTINATION,
     CONF_FAST_DURATION,
     CONF_FAST_INTERVAL,
+    CONF_MISSED_BUFFER,
     CONF_NORMAL_INTERVAL,
+    CONF_NOTIFY_PATH,
+    CONF_NOTIFY_PERSONS,
     CONF_ORIGIN,
     CONF_PERSONS,
     CONF_PROVIDER,
     CONF_STATION_RADIUS,
     DEFAULT_APPROACH_RADIUS,
+    DEFAULT_DELAY_THRESHOLD,
     DEFAULT_DEPARTURES,
     DEFAULT_FAST_DURATION,
     DEFAULT_FAST_INTERVAL,
+    DEFAULT_MISSED_BUFFER,
     DEFAULT_NORMAL_INTERVAL,
     DEFAULT_STATION_RADIUS,
     DOMAIN,
@@ -175,14 +181,20 @@ class GtfsCommuteOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Show the options."""
         if user_input is not None:
+            lists = (CONF_PERSONS, CONF_NOTIFY_PERSONS)
             data: dict[str, Any] = {
                 key: int(value)
                 for key, value in user_input.items()
-                if key != CONF_PERSONS
+                if key not in (*lists, CONF_NOTIFY_PATH)
             }
-            data[CONF_PERSONS] = list(user_input.get(CONF_PERSONS, []))
+            for key in lists:
+                data[key] = list(user_input.get(key, []))
+            path = str(user_input.get(CONF_NOTIFY_PATH) or "").strip()
+            if path:
+                data[CONF_NOTIFY_PATH] = path
             return self.async_create_entry(data=data)
         options = self.config_entry.options
+        persons = EntitySelector(EntitySelectorConfig(domain="person", multiple=True))
         schema = vol.Schema(
             {
                 vol.Required(
@@ -199,7 +211,17 @@ class GtfsCommuteOptionsFlow(OptionsFlow):
                 ): _number(5, 720, "min"),
                 vol.Optional(
                     CONF_PERSONS, default=options.get(CONF_PERSONS, [])
-                ): EntitySelector(EntitySelectorConfig(domain="person", multiple=True)),
+                ): persons,
+                vol.Optional(
+                    CONF_NOTIFY_PERSONS,
+                    default=options.get(
+                        CONF_NOTIFY_PERSONS, options.get(CONF_PERSONS, [])
+                    ),
+                ): persons,
+                vol.Optional(
+                    CONF_NOTIFY_PATH,
+                    description={"suggested_value": options.get(CONF_NOTIFY_PATH, "")},
+                ): TextSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
@@ -259,6 +281,14 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                                 CONF_APPROACH_RADIUS, DEFAULT_APPROACH_RADIUS
                             )
                         ),
+                        CONF_DELAY_THRESHOLD: int(
+                            user_input.get(
+                                CONF_DELAY_THRESHOLD, DEFAULT_DELAY_THRESHOLD
+                            )
+                        ),
+                        CONF_MISSED_BUFFER: int(
+                            user_input.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER)
+                        ),
                     }
                     title = f"{origin_name} → {destination_name}"
                     if step_id == "reconfigure":
@@ -294,6 +324,14 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     CONF_APPROACH_RADIUS,
                     default=defaults.get(CONF_APPROACH_RADIUS, DEFAULT_APPROACH_RADIUS),
                 ): _number(100, 50000, "m", 100),
+                vol.Required(
+                    CONF_DELAY_THRESHOLD,
+                    default=defaults.get(CONF_DELAY_THRESHOLD, DEFAULT_DELAY_THRESHOLD),
+                ): _number(1, 30, "min"),
+                vol.Required(
+                    CONF_MISSED_BUFFER,
+                    default=defaults.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER),
+                ): _number(0, 15, "min"),
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

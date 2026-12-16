@@ -41,12 +41,16 @@
             "destination": "Érkezési állomás",
             "departures": "Listázott vonatok",
             "station_radius": "Állomás körzete",
-            "approach_radius": "Közeledés körzete"
+            "approach_radius": "Közeledés körzete",
+            "delay_threshold": "Hangot adó késésváltozás",
+            "missed_buffer": "Lekésett vonat ennyi után"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
             "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
-            "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít."
+            "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
+            "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
+            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra."
           }
         },
         "reconfigure": {
@@ -57,12 +61,16 @@
             "destination": "Érkezési állomás",
             "departures": "Listázott vonatok",
             "station_radius": "Állomás körzete",
-            "approach_radius": "Közeledés körzete"
+            "approach_radius": "Közeledés körzete",
+            "delay_threshold": "Hangot adó késésváltozás",
+            "missed_buffer": "Lekésett vonat ennyi után"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
             "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
-            "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít."
+            "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
+            "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
+            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra."
           }
         }
       },
@@ -121,13 +129,17 @@
           "normal_interval": "Normál frissítés",
           "fast_interval": "Sűrű frissítés",
           "fast_duration": "Sűrű frissítés időtartama",
-          "persons": "Követett személyek"
+          "persons": "Követett személyek",
+          "notify_persons": "Élő értesítések",
+          "notify_path": "Értesítés megnyitja"
         },
         "data_description": {
           "normal_interval": "Két letöltés között eltelt percek.",
           "fast_interval": "Két letöltés között eltelt másodpercek, amíg a Sűrű frissítés kapcsoló be van kapcsolva (legalább 15).",
           "fast_duration": "Ennyi perc után kapcsol ki a Sűrű frissítés kapcsoló. Újbóli bekapcsolásra az idő elölről indul.",
-          "persons": "Utazási állapotuk (közeledik, állomáson, vonaton) szenzort kap, és utazás közben sűrű frissítést tart. A személy helye kell hozzá (Companion app)."
+          "persons": "Utazási állapotuk (közeledik, állomáson, vonaton) szenzort kap, és utazás közben sűrű frissítést tart. A személy helye kell hozzá (Companion app).",
+          "notify_persons": "Ők kapnak Live Activityt (iOS) vagy Live Update-et (Android) a Companion appban, amikor az állomáshoz közelednek, az állomáson vannak és a vonaton ülnek.",
+          "notify_path": "Az értesítésre koppintva megnyíló dashboard útvonal, például /lovelace/trains."
         }
       }
     }
@@ -172,6 +184,24 @@
           "description": "Az ennyi percen belül induló vonatok."
         }
       }
+    },
+    "follow_route": {
+      "name": "Útvonal követése",
+      "description": "Egy ideig élő értesítést küld egy személynek az útvonal következő vonatairól, akkor is, ha messze van az állomástól.",
+      "fields": {
+        "entity_id": {
+          "name": "Útvonal",
+          "description": "Az útvonal Következő indulás szenzora."
+        },
+        "person": {
+          "name": "Személy",
+          "description": "Aki az értesítést kapja; üresen a műveletet indító felhasználó."
+        },
+        "duration": {
+          "name": "Időtartam",
+          "description": "Perc. 0 leállítja a követést."
+        }
+      }
     }
   },
   "exceptions": {
@@ -180,6 +210,9 @@
     },
     "route_not_found": {
       "message": "A(z) {entity_id} nem egy GTFS Commute útvonal Következő indulás szenzora."
+    },
+    "person_not_found": {
+      "message": "Ehhez a felhasználóhoz nincs személy rendelve. Válassz személyt."
     }
   }
 }

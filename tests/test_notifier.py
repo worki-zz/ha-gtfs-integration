@@ -1,0 +1,201 @@
+"""Live notifications sent to a Companion app."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.gtfs_commute.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
+from custom_components.gtfs_commute.travel import ON_TRAIN, Train, TravelState
+
+from .conftest import FEED_TIME
+
+BIA = (47.480278, 18.834444)
+ROUTE_SENSOR = "sensor.biatorbagy_budapest_kelenfold_next_departure"
+
+
+@pytest.fixture(autouse=True)
+def _frozen(freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to(FEED_TIME)
+
+
+def _phone(hass: HomeAssistant, os_name: str) -> list[ServiceCall]:
+    """Register a Companion app of person.kristof; return its notify calls."""
+    app = MockConfigEntry(
+        domain="mobile_app",
+        data={"device_name": "Kristóf phone", "os_name": os_name},
+    )
+    app.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "device_tracker",
+        "mobile_app",
+        "phone",
+        config_entry=app,
+        suggested_object_id="kristof_phone",
+    )
+    calls: list[ServiceCall] = async_mock_service(
+        hass, "notify", "mobile_app_kristof_phone"
+    )
+    return calls
+
+
+def _person(hass: HomeAssistant, latitude: float, longitude: float) -> None:
+    hass.states.async_set(
+        "person.kristof",
+        "not_home",
+        {
+            "latitude": latitude,
+            "longitude": longitude,
+            "gps_accuracy": 10,
+            "device_trackers": ["device_tracker.kristof_phone"],
+            "user_id": "user1",
+        },
+    )
+
+
+async def _setup(
+    hass: HomeAssistant, entry: MockConfigEntry, options: dict[str, object]
+) -> None:
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options=options)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_at_station_sends_live_activity(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "iOS")
+    _person(hass, 47.6, 18.5)
+    await _setup(
+        hass,
+        config_entry,
+        {"persons": ["person.kristof"], "notify_path": "/lovelace/trains"},
+    )
+    assert calls == []
+
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == 1
+    data = calls[0].data
+    assert data["title"] == "S12 from Biatorbágy"
+    assert data["data"]["live_update"] is True
+    assert data["data"]["tag"].startswith("gtfs_commute_kristof_")
+    assert data["data"]["url"] == "/lovelace/trains"
+    assert data["data"]["notification_icon"] == "mdi:train"
+    assert "Next" in data["message"]
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    live = diagnostics["live_notifications"]
+    assert live["phones"] == {"person.kristof": ["ios"]}
+    assert live["items"]["person.kristof"]["phase"] == "station"
+
+    # Going home clears it.
+    _person(hass, 47.6, 18.5)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data == {
+        "message": "clear_notification",
+        "data": {"tag": data["data"]["tag"]},
+    }
+
+
+async def test_not_listed_person_gets_nothing(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, *BIA)
+    await _setup(
+        hass, config_entry, {"persons": ["person.kristof"], "notify_persons": []}
+    )
+    assert calls == []
+
+
+async def test_follow_route_action(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {})
+
+    await hass.services.async_call(
+        "gtfs_commute",
+        "follow_route",
+        {"entity_id": ROUTE_SENSOR, "person": "person.kristof", "duration": 30},
+        blocking=True,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == 1
+    data = calls[0].data
+    assert data["title"] == "S12 from Biatorbágy"
+    assert data["data"]["channel"] == "Train updates"
+    assert "color" in data["data"]
+
+    await hass.services.async_call(
+        "gtfs_commute",
+        "follow_route",
+        {"entity_id": ROUTE_SENSOR, "person": "person.kristof", "duration": 0},
+        blocking=True,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["message"] == "clear_notification"
+
+
+async def test_on_train(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    departure = coordinator.departures[route.subentry_id][0]
+    assert coordinator.index is not None
+    stops = coordinator.index.calls(departure, coordinator.data)
+    assert stops[-1][0] == "Budapest-Kelenföld"
+    assert stops[-1][1] == departure.expected_arrival
+
+    freezer.move_to(departure.expected_departure + timedelta(minutes=2))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    assert coordinator.tracker is not None
+    coordinator.tracker.states["person.kristof"] = TravelState(
+        state=ON_TRAIN,
+        route=route.subentry_id,
+        train=Train(
+            key=f"{departure.trip_id}|{departure.service_date}",
+            route=route.subentry_id,
+            departure=departure.expected_departure,
+            arrival=departure.expected_arrival,
+        ),
+    )
+    assert coordinator.notifier is not None
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = calls[-1].data
+    assert data["title"] == "S12 to Budapest-Kelenföld"
+    assert data["data"]["notification_icon"] == "mdi:seat-passenger"
+    assert data["data"]["critical_text"] == dt_util.as_local(
+        departure.expected_arrival
+    ).strftime("%H:%M")
+    assert data["data"]["progress"] == 2
+    assert "Next stop" in data["message"]

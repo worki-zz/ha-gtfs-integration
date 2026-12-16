@@ -19,18 +19,22 @@ from homeassistant.util import dt as dt_util
 from .client import FeedClient, FeedHttpError
 from .const import (
     CONF_APPROACH_RADIUS,
+    CONF_DELAY_THRESHOLD,
     CONF_DEPARTURES,
     CONF_DESTINATION,
     CONF_FAST_DURATION,
     CONF_FAST_INTERVAL,
+    CONF_MISSED_BUFFER,
     CONF_NORMAL_INTERVAL,
     CONF_ORIGIN,
     CONF_STATION_RADIUS,
     DATA_FOLDER,
     DEFAULT_APPROACH_RADIUS,
+    DEFAULT_DELAY_THRESHOLD,
     DEFAULT_DEPARTURES,
     DEFAULT_FAST_DURATION,
     DEFAULT_FAST_INTERVAL,
+    DEFAULT_MISSED_BUFFER,
     DEFAULT_NORMAL_INTERVAL,
     DEFAULT_STATION_RADIUS,
     DOMAIN,
@@ -45,6 +49,7 @@ from .departures import Departure, TimetableIndex
 from .realtime import RealtimeFeed, RealtimeFeedError, parse_trip_updates
 
 if TYPE_CHECKING:
+    from .notifier import LiveNotifier
     from .tracker import TravelTracker
 from .static import (
     TIMETABLE_FORMAT,
@@ -93,6 +98,8 @@ class RouteConfig:
     count: int = DEFAULT_DEPARTURES
     station_radius: int = DEFAULT_STATION_RADIUS
     approach_radius: int = DEFAULT_APPROACH_RADIUS
+    delay_threshold: int = DEFAULT_DELAY_THRESHOLD
+    missed_buffer: int = DEFAULT_MISSED_BUFFER
 
     @property
     def key(self) -> str:
@@ -166,6 +173,12 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
                 approach_radius=subentry.data.get(
                     CONF_APPROACH_RADIUS, DEFAULT_APPROACH_RADIUS
                 ),
+                delay_threshold=subentry.data.get(
+                    CONF_DELAY_THRESHOLD, DEFAULT_DELAY_THRESHOLD
+                ),
+                missed_buffer=subentry.data.get(
+                    CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER
+                ),
             )
             for subentry in entry.subentries.values()
             if subentry.subentry_type == SUBENTRY_ROUTE
@@ -176,6 +189,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         self._zip_path = Path(hass.config.path(DATA_FOLDER, f"{entry.entry_id}.zip"))
         self._platform_seen: dict[str, dict[str, Any]] = {}
         self.tracker: TravelTracker | None = None
+        self.notifier: LiveNotifier | None = None
 
     # --- storage -----------------------------------------------------------
 
