@@ -22,6 +22,8 @@ build; release every phase as soon as it can be tested.
 | `departures.py` | Pure: `TimetableIndex.departures` matches timetable and realtime per trip and service day |
 | `coordinator.py` | `GtfsCommuteCoordinator`: realtime refresh (keeps the last good feed), fast mode (stored `fast_until`), static check and download, stored state, platform log |
 | `sensor.py` | Next departure per route (subentry); feed status sensors |
+| `travel.py` | Pure: a person's travel state machine (`step` on a position, `expire` as time passes) |
+| `tracker.py` | `TravelTracker`: follows the feed's `person` entities, keeps fast refresh on while anyone travels |
 | `switch.py` | Fast refresh switch of a feed (`coordinator.async_start_fast` / `async_stop_fast`) |
 | `services.py` (+ `services.yaml`) | Actions `fast_refresh` and `get_departures` (response only, time window) |
 | `config_flow.py` | Feed (provider + key, reconfigure), its options (intervals, fast refresh length) and route subentries (stations, departures listed) |

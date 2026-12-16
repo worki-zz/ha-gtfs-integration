@@ -1,0 +1,190 @@
+"""Travel state of a person, and the travel sensor."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.gtfs_commute.travel import (
+    APPROACHING,
+    AT_STATION,
+    IDLE,
+    ON_TRAIN,
+    Position,
+    Train,
+    TravelState,
+    Zone,
+    distance,
+    expire,
+    step,
+)
+
+from .conftest import FEED_TIME
+
+BIA = (47.480278, 18.834444)
+KEL = (47.464444, 19.02)
+T0 = datetime(2026, 12, 16, 7, 0, tzinfo=UTC)
+ZONE = Zone("bia_kel", BIA, KEL, 500, 3000)
+TRAIN = Train(
+    "t1|20261216", "bia_kel", T0 + timedelta(minutes=10), T0 + timedelta(minutes=30)
+)
+
+
+def _at(fraction: float, minutes: float, west: float = 0.0) -> Position:
+    """Return a point on the line Biatorbágy (0) - Kelenföld (1), or west of it."""
+    lat = BIA[0] + (KEL[0] - BIA[0]) * fraction
+    lon = BIA[1] + (KEL[1] - BIA[1]) * fraction - west
+    return Position(lat, lon, 20, T0 + timedelta(minutes=minutes))
+
+
+def _run(*positions: Position, trains: list[Train] | None = None) -> TravelState:
+    state = TravelState()
+    for position in positions:
+        state = step(state, position, [ZONE], lambda _route: trains or [TRAIN])
+    return state
+
+
+def test_distance() -> None:
+    assert 14_000 < distance(BIA, KEL) < 14_300
+
+
+def test_idle_far_away() -> None:
+    assert _run(_at(0.5, 0)).state == IDLE
+
+
+def test_approach_station_and_train() -> None:
+    # 2.3 km west of the station, then 1.2 km: heading there.
+    state = _run(_at(0, 0, west=0.03), _at(0, 3, west=0.015))
+    assert state.state == APPROACHING
+    assert state.route == "bia_kel"
+    since = state.since
+    # Still approaching a little later.
+    state = step(state, _at(0, 5, west=0.01), [ZONE], lambda _r: [TRAIN])
+    assert state.state == APPROACHING
+    assert state.since == since
+    # At the station.
+    state = step(state, _at(0, 8), [ZONE], lambda _r: [TRAIN])
+    assert state.state == AT_STATION
+    assert state.distance is not None
+    assert state.distance < 1
+    # Leaves towards Kelenföld when the train leaves: on that train.
+    state = step(state, _at(0.15, 12), [ZONE], lambda _r: [TRAIN])
+    assert state.state == ON_TRAIN
+    assert state.train == TRAIN
+    # Stays on it while travelling.
+    state = step(state, _at(0.6, 20), [ZONE], lambda _r: [TRAIN])
+    assert state.state == ON_TRAIN
+    # Arrives.
+    state = step(state, _at(1, 31), [ZONE], lambda _r: [TRAIN])
+    assert state.state == IDLE
+
+
+def test_on_train_ends_after_arrival_time() -> None:
+    state = _run(_at(0, 8), _at(0.15, 12))
+    assert state.state == ON_TRAIN
+    assert expire(state, T0 + timedelta(minutes=39)).state == ON_TRAIN
+    assert expire(state, T0 + timedelta(minutes=41)).state == IDLE
+
+
+def test_leaving_the_other_way_is_not_a_train() -> None:
+    state = _run(_at(0, 8), _at(0, 12, west=0.02))
+    assert state.state == IDLE
+
+
+def test_leaving_without_a_train() -> None:
+    late = Train(
+        "t2|20261216", "bia_kel", T0 + timedelta(hours=1), T0 + timedelta(hours=2)
+    )
+    state = _run(_at(0, 8), _at(0.15, 12), trains=[late])
+    assert state.state == IDLE
+
+
+def test_cancelled_train_is_not_taken() -> None:
+    cancelled = Train(
+        "t1|20261216", "bia_kel", TRAIN.departure, TRAIN.arrival, cancelled=True
+    )
+    state = _run(_at(0, 8), _at(0.15, 12), trains=[cancelled])
+    assert state.state == IDLE
+
+
+def test_approaching_times_out() -> None:
+    state = _run(_at(0, 0, west=0.03), _at(0, 3, west=0.015))
+    assert state.state == APPROACHING
+    assert expire(state, T0 + timedelta(minutes=22)).state == APPROACHING
+    assert expire(state, T0 + timedelta(minutes=24)).state == IDLE
+
+
+def test_moving_away_ends_approaching() -> None:
+    state = _run(_at(0, 0, west=0.03), _at(0, 3, west=0.015), _at(0, 6, west=0.025))
+    assert state.state == IDLE
+
+
+def test_inaccurate_position_is_ignored() -> None:
+    state = _run(_at(0, 8))
+    rough = Position(KEL[0], KEL[1], 5000, T0 + timedelta(minutes=9))
+    assert step(state, rough, [ZONE], lambda _r: []) is state
+
+
+@pytest.fixture(autouse=True)
+def _frozen(freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to(FEED_TIME)
+
+
+async def test_travel_sensor_and_fast_refresh(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    hass.states.async_set(
+        "person.kristof",
+        "not_home",
+        {
+            "latitude": 47.6,
+            "longitude": 18.5,
+            "gps_accuracy": 10,
+            "friendly_name": "Kristóf",
+        },
+    )
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry, options={"persons": ["person.kristof"]}
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    registry = er.async_get(hass)
+    sensor = next(
+        e.entity_id
+        for e in er.async_entries_for_config_entry(registry, config_entry.entry_id)
+        if e.unique_id.endswith("_travel_person.kristof")
+    )
+    switch = next(
+        e.entity_id
+        for e in er.async_entries_for_config_entry(registry, config_entry.entry_id)
+        if e.unique_id.endswith("_fast_refresh")
+    )
+    assert sensor == "sensor.mav_travel_kristof"
+    assert hass.states.get(sensor).state == IDLE  # type: ignore[union-attr]
+    assert hass.states.get(switch).state == "off"  # type: ignore[union-attr]
+
+    # At Biatorbágy station.
+    hass.states.async_set(
+        "person.kristof",
+        "not_home",
+        {"latitude": BIA[0], "longitude": BIA[1], "gps_accuracy": 10},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    state = hass.states.get(sensor)
+    assert state is not None
+    assert state.state == AT_STATION
+    assert state.attributes["origin"] == "Biatorbágy"
+    assert state.attributes["destination"] == "Budapest-Kelenföld"
+    assert state.attributes["distance"] == 0
+    # Travelling keeps fast refresh on.
+    assert hass.states.get(switch).state == "on"  # type: ignore[union-attr]

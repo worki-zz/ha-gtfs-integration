@@ -16,6 +16,8 @@ from homeassistant.config_entries import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -32,17 +34,22 @@ import probatio as vol
 from .client import FeedAuthError, FeedClient, FeedHttpError, Pacer
 from .const import (
     CONF_API_KEY,
+    CONF_APPROACH_RADIUS,
     CONF_DEPARTURES,
     CONF_DESTINATION,
     CONF_FAST_DURATION,
     CONF_FAST_INTERVAL,
     CONF_NORMAL_INTERVAL,
     CONF_ORIGIN,
+    CONF_PERSONS,
     CONF_PROVIDER,
+    CONF_STATION_RADIUS,
+    DEFAULT_APPROACH_RADIUS,
     DEFAULT_DEPARTURES,
     DEFAULT_FAST_DURATION,
     DEFAULT_FAST_INTERVAL,
     DEFAULT_NORMAL_INTERVAL,
+    DEFAULT_STATION_RADIUS,
     DOMAIN,
     MAX_DEPARTURES,
     MIN_FAST_INTERVAL,
@@ -168,9 +175,13 @@ class GtfsCommuteOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Show the options."""
         if user_input is not None:
-            return self.async_create_entry(
-                data={key: int(value) for key, value in user_input.items()}
-            )
+            data: dict[str, Any] = {
+                key: int(value)
+                for key, value in user_input.items()
+                if key != CONF_PERSONS
+            }
+            data[CONF_PERSONS] = list(user_input.get(CONF_PERSONS, []))
+            return self.async_create_entry(data=data)
         options = self.config_entry.options
         schema = vol.Schema(
             {
@@ -186,6 +197,9 @@ class GtfsCommuteOptionsFlow(OptionsFlow):
                     CONF_FAST_DURATION,
                     default=options.get(CONF_FAST_DURATION, DEFAULT_FAST_DURATION),
                 ): _number(5, 720, "min"),
+                vol.Optional(
+                    CONF_PERSONS, default=options.get(CONF_PERSONS, [])
+                ): EntitySelector(EntitySelectorConfig(domain="person", multiple=True)),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
@@ -226,12 +240,24 @@ class RouteSubentryFlow(ConfigSubentryFlow):
             if not errors and origin_name is not None and destination_name is not None:
                 if normalize_name(origin_name) == normalize_name(destination_name):
                     errors["base"] = "same_station"
+                elif int(
+                    user_input.get(CONF_APPROACH_RADIUS, DEFAULT_APPROACH_RADIUS)
+                ) <= int(user_input.get(CONF_STATION_RADIUS, DEFAULT_STATION_RADIUS)):
+                    errors[CONF_APPROACH_RADIUS] = "approach_too_small"
                 else:
                     data = {
                         CONF_ORIGIN: origin_name,
                         CONF_DESTINATION: destination_name,
                         CONF_DEPARTURES: int(
                             user_input.get(CONF_DEPARTURES, DEFAULT_DEPARTURES)
+                        ),
+                        CONF_STATION_RADIUS: int(
+                            user_input.get(CONF_STATION_RADIUS, DEFAULT_STATION_RADIUS)
+                        ),
+                        CONF_APPROACH_RADIUS: int(
+                            user_input.get(
+                                CONF_APPROACH_RADIUS, DEFAULT_APPROACH_RADIUS
+                            )
                         ),
                     }
                     title = f"{origin_name} → {destination_name}"
@@ -260,6 +286,14 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     CONF_DEPARTURES,
                     default=defaults.get(CONF_DEPARTURES, DEFAULT_DEPARTURES),
                 ): _number(1, MAX_DEPARTURES),
+                vol.Required(
+                    CONF_STATION_RADIUS,
+                    default=defaults.get(CONF_STATION_RADIUS, DEFAULT_STATION_RADIUS),
+                ): _number(50, 5000, "m", 50),
+                vol.Required(
+                    CONF_APPROACH_RADIUS,
+                    default=defaults.get(CONF_APPROACH_RADIUS, DEFAULT_APPROACH_RADIUS),
+                ): _number(100, 50000, "m", 100),
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

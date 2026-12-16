@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_DESTINATION, CONF_ORIGIN, DOMAIN, NAME, SUBENTRY_ROUTE
 from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
 from .static import route_key
+from .travel import STATES
 
 RT_STATUSES = ["ok", "stale", "error", "waiting"]
 
@@ -35,6 +36,13 @@ async def async_setup_entry(
             TimetableSensor(coordinator),
         ]
     )
+    if coordinator.tracker is not None:
+        async_add_entities(
+            [
+                TravelSensor(coordinator, person)
+                for person in coordinator.tracker.persons
+            ]
+        )
     for subentry in entry.subentries.values():
         if subentry.subentry_type == SUBENTRY_ROUTE:
             async_add_entities(
@@ -215,6 +223,83 @@ class NextDepartureSensor(_Base):
         else:
             attributes["problem"] = "timetable_pending"
         return attributes
+
+
+class TravelSensor(_FeedSensor):
+    """Travel state of a person: idle, approaching, at_station or on_train."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STATES
+    _unrecorded_attributes = frozenset({"distance", "train"})
+
+    def __init__(self, coordinator: GtfsCommuteCoordinator, person: str) -> None:
+        """Set up the sensor of a person."""
+        super().__init__(coordinator, "travel")
+        self._attr_entity_category = None
+        self._person = person
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_travel_{person}"
+        state = coordinator.hass.states.get(person)
+        name = state.name if state is not None else person.split(".", 1)[-1]
+        self._attr_translation_placeholders = {"person": name}
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the tracker as well as the coordinator."""
+        await super().async_added_to_hass()
+        tracker = self.coordinator.tracker
+        if tracker is not None:
+            self.async_on_remove(tracker.async_add_listener(self._tracker_update))
+
+    @callback
+    def _tracker_update(self) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> str:
+        """Return the travel state."""
+        tracker = self.coordinator.tracker
+        return tracker.states[self._person].state if tracker else "idle"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the route, the distance and the train."""
+        coordinator = self.coordinator
+        tracker = coordinator.tracker
+        if tracker is None:
+            return {}
+        travel = tracker.states[self._person]
+        route = next(
+            (r for r in coordinator.routes if r.subentry_id == travel.route), None
+        )
+        train: dict[str, Any] | None = None
+        if travel.train is not None:
+            trip_id, service_date = travel.train.key.split("|", 1)
+            departure = next(
+                (
+                    d
+                    for d in coordinator.departures_window(
+                        travel.train.route, timedelta(hours=3), timedelta(hours=1)
+                    )
+                    if d.trip_id == trip_id and d.service_date == service_date
+                ),
+                None,
+            )
+            train = (
+                departure.as_attribute()
+                if departure is not None
+                else {
+                    "expected_departure": travel.train.departure.isoformat(),
+                    "expected_arrival": travel.train.arrival.isoformat(),
+                }
+            )
+        return {
+            "person": self._person,
+            "route": route.subentry_id if route else None,
+            "origin": route.origin if route else None,
+            "destination": route.destination if route else None,
+            "distance": round(travel.distance) if travel.distance is not None else None,
+            "since": _iso(travel.since),
+            "train": train,
+        }
 
 
 def _iso(value: datetime | None) -> str | None:

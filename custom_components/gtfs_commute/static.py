@@ -15,7 +15,7 @@ import io
 from typing import Any, TypedDict
 import zipfile
 
-TIMETABLE_FORMAT = 1
+TIMETABLE_FORMAT = 2
 
 
 class StaticFeedError(Exception):
@@ -53,6 +53,8 @@ class Timetable(TypedDict):
     feed_end_date: str | None
     timezone: str
     stations: list[str]
+    # Station name -> [latitude, longitude], for the stations of the trips.
+    locations: dict[str, list[float]]
     platforms: dict[str, str]
     services: dict[str, list[str]]
     trips: dict[str, TripInfo]
@@ -159,6 +161,7 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
     station_of: dict[str, str] = {}
     station_name: dict[str, str] = {}
     platform_code: dict[str, str] = {}
+    location: dict[str, list[float]] = {}
     for row in _rows(archive, "stops.txt"):
         stop_id = row["stop_id"]
         station = row.get("parent_station") or stop_id
@@ -167,6 +170,10 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
             station_name[station] = row["stop_name"]
         if row.get("platform_code"):
             platform_code[stop_id] = row["platform_code"]
+        point = _point(row)
+        if point is not None and (station == stop_id or station not in location):
+            # The station's own row wins over its platforms.
+            location[station] = point
     for stop_id, station in station_of.items():
         if station not in station_name:
             # Parent station missing from stops.txt: use the stop's own name.
@@ -255,6 +262,13 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
         found[:] = [t for t in found if t[0] in trips]
         found.sort(key=lambda t: trips[t[0]]["stops"][t[1]][3] or 0)
 
+    locations: dict[str, list[float]] = {}
+    for trip_id in trips:
+        for _seq, station, _arrival, _departure in calls[trip_id]:
+            name = station_name.get(station, station)
+            if station in location and name not in locations:
+                locations[name] = location[station]
+
     services = _service_dates(archive, {t["service_id"] for t in trips.values()})
 
     platforms = {
@@ -269,6 +283,7 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
         "feed_end_date": feed_info.get("feed_end_date") or None,
         "timezone": timezone,
         "stations": sorted(set(station_name.values())),
+        "locations": locations,
         "platforms": platforms,
         "services": services,
         "trips": trips,
@@ -285,6 +300,18 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
             )
         },
     }
+
+
+def _point(row: dict[str, str]) -> list[float] | None:
+    """Return [latitude, longitude] of a stops.txt row, if it has one."""
+    try:
+        latitude = float(row.get("stop_lat") or "")
+        longitude = float(row.get("stop_lon") or "")
+    except ValueError:
+        return None
+    if latitude == 0 and longitude == 0:
+        return None
+    return [latitude, longitude]
 
 
 def _match(

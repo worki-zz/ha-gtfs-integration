@@ -1,2 +1,2 @@
 // Kept in step with manifest.json by the version check in CI.
-export const VERSION = "0.3.2";
+export const VERSION = "0.4.0";

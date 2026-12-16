@@ -17,6 +17,12 @@ SUBENTRY_ROUTE: Final = "route"
 CONF_ORIGIN: Final = "origin"
 CONF_DESTINATION: Final = "destination"
 
+# Proximity of a route (metres): at its departure station, and heading there.
+CONF_STATION_RADIUS: Final = "station_radius"
+CONF_APPROACH_RADIUS: Final = "approach_radius"
+DEFAULT_STATION_RADIUS: Final = 500
+DEFAULT_APPROACH_RADIUS: Final = 3000
+
 # Departures listed in a route sensor's attribute.
 CONF_DEPARTURES: Final = "departures"
 DEFAULT_DEPARTURES: Final = 5
@@ -31,6 +37,10 @@ CONF_FAST_DURATION: Final = "fast_duration"  # minutes
 DEFAULT_NORMAL_INTERVAL: Final = 5
 DEFAULT_FAST_INTERVAL: Final = 15
 DEFAULT_FAST_DURATION: Final = 60
+# People whose travel state is followed (person entities).
+CONF_PERSONS: Final = "persons"
+# While someone is travelling, fast refresh is kept on at least this long.
+TRAVEL_FAST_HOLD: Final = timedelta(minutes=10)
 # Shortest fast interval: leaves room for the static check between two
 # realtime requests under MÁV's 10 s limit.
 MIN_FAST_INTERVAL: Final = 15
