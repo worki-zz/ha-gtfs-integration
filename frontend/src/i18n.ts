@@ -46,9 +46,9 @@ const EN = {
 type Key = keyof typeof EN;
 
 const HU: Record<Key, string> = {
-  updated_sec: "{n} mp-e frissült",
-  updated_min: "{n} perce frissült",
-  updated_hour: "{n} órája frissült",
+  updated_sec: "{n} mp-e",
+  updated_min: "{n} perce",
+  updated_hour: "{n} órája",
   not_updated_sec: "Nem frissült {n} mp-e",
   not_updated_min: "Nem frissült {n} perce",
   not_updated_hour: "Nem frissült {n} órája",
