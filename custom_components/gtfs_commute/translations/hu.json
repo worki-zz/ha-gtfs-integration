@@ -38,7 +38,11 @@
           "description": "Minden közvetlen vonat az indulási állomásról az érkezési állomásra, bármelyik vonalon. Az állomásnevek a menetrend szerint, például Budapest-Kelenföld.",
           "data": {
             "origin": "Indulási állomás",
-            "destination": "Érkezési állomás"
+            "destination": "Érkezési állomás",
+            "departures": "Listázott vonatok"
+          },
+          "data_description": {
+            "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz."
           }
         },
         "reconfigure": {
@@ -46,7 +50,11 @@
           "description": "Minden közvetlen vonat az indulási állomásról az érkezési állomásra, bármelyik vonalon.",
           "data": {
             "origin": "Indulási állomás",
-            "destination": "Érkezési állomás"
+            "destination": "Érkezési állomás",
+            "departures": "Listázott vonatok"
+          },
+          "data_description": {
+            "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz."
           }
         }
       },
@@ -79,6 +87,71 @@
       "timetable": {
         "name": "Menetrend kiadva"
       }
+    },
+    "switch": {
+      "fast_refresh": {
+        "name": "Sűrű frissítés"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Frissítés",
+        "description": "Milyen gyakran töltődik le a valós idejű adat. Egy letöltés az adatforrás összes útvonalát kiszolgálja.",
+        "data": {
+          "normal_interval": "Normál frissítés",
+          "fast_interval": "Sűrű frissítés",
+          "fast_duration": "Sűrű frissítés időtartama"
+        },
+        "data_description": {
+          "normal_interval": "Két letöltés között eltelt percek.",
+          "fast_interval": "Két letöltés között eltelt másodpercek, amíg a Sűrű frissítés kapcsoló be van kapcsolva (legalább 15).",
+          "fast_duration": "Ennyi perc után kapcsol ki a Sűrű frissítés kapcsoló. Újbóli bekapcsolásra az idő elölről indul."
+        }
+      }
+    }
+  },
+  "services": {
+    "fast_refresh": {
+      "name": "Sűrű frissítés",
+      "description": "Azonnal letölti a valós idejű adatot, aztán egy ideig sűrűn (mint a Sűrű frissítés kapcsoló bekapcsolása).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Adatforrás",
+          "description": "Csak ez az adatforrás; üresen az összes."
+        },
+        "duration": {
+          "name": "Időtartam",
+          "description": "Perc; üresen az adatforrás beállítása."
+        }
+      }
+    },
+    "get_departures": {
+      "name": "Indulások lekérése",
+      "description": "Egy útvonal indulásai egy idősávban, valós idejű adatokkal.",
+      "fields": {
+        "entity_id": {
+          "name": "Útvonal",
+          "description": "Az útvonal Következő indulás szenzora."
+        },
+        "before": {
+          "name": "Korábban",
+          "description": "A legfeljebb ennyi perce elment vonatok is."
+        },
+        "after": {
+          "name": "Később",
+          "description": "Az ennyi percen belül induló vonatok."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "feed_not_found": {
+      "message": "Nincs betöltött adatforrás ezzel az azonosítóval: {entry_id}."
+    },
+    "route_not_found": {
+      "message": "A(z) {entity_id} nem egy GTFS Commute útvonal Következő indulás szenzora."
     }
   }
 }

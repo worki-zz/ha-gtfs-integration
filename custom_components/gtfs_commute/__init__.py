@@ -8,12 +8,14 @@ from typing import Any
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import (
     async_track_time_change,
     async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
 
 from .client import FeedClient, Pacer
 from .const import (
@@ -26,12 +28,20 @@ from .const import (
 )
 from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
 from .providers import PROVIDERS
+from .services import async_setup_services
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 # The departures are recomputed this often, so a departed train leaves the
 # list without waiting for the next realtime refresh.
 TICK = timedelta(seconds=30)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions."""
+    async_setup_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) -> bool:
@@ -46,6 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) 
     entry.runtime_data = coordinator
 
     await coordinator.async_config_entry_first_refresh()
+    await coordinator.async_restore_fast()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_create_background_task(

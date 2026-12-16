@@ -17,13 +17,31 @@ SUBENTRY_ROUTE: Final = "route"
 CONF_ORIGIN: Final = "origin"
 CONF_DESTINATION: Final = "destination"
 
-# Departures listed per route (configurable from 0.2).
+# Departures listed in a route sensor's attribute.
+CONF_DEPARTURES: Final = "departures"
 DEFAULT_DEPARTURES: Final = 5
+MAX_DEPARTURES: Final = 10
 # How far ahead the timetable is searched for departures.
 LOOKAHEAD: Final = timedelta(hours=24)
 
-# Realtime refresh (normal mode; fast mode comes in 0.2).
-DEFAULT_RT_INTERVAL: Final = timedelta(minutes=5)
+# Feed options
+CONF_NORMAL_INTERVAL: Final = "normal_interval"  # minutes
+CONF_FAST_INTERVAL: Final = "fast_interval"  # seconds
+CONF_FAST_DURATION: Final = "fast_duration"  # minutes
+DEFAULT_NORMAL_INTERVAL: Final = 5
+DEFAULT_FAST_INTERVAL: Final = 15
+DEFAULT_FAST_DURATION: Final = 60
+# Shortest fast interval: leaves room for the static check between two
+# realtime requests under MÁV's 10 s limit.
+MIN_FAST_INTERVAL: Final = 15
+
+# Actions
+SERVICE_FAST_REFRESH: Final = "fast_refresh"
+SERVICE_GET_DEPARTURES: Final = "get_departures"
+ATTR_DURATION: Final = "duration"
+ATTR_BEFORE: Final = "before"
+ATTR_AFTER: Final = "after"
+ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 # Realtime data older than this is reported as stale.
 RT_STALE_AFTER: Final = timedelta(minutes=15)
 

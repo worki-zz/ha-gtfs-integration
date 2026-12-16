@@ -7,8 +7,8 @@ cancellations. No picking between lines and directions.
 Built on GTFS and GTFS-RT. The first provider preset is **MÁV** (MÁV, GYSEV,
 HÉV in Hungary).
 
-> Status: 0.1, the data layer. Cards, fast refresh and proximity follow; see
-> [BACKLOG.md](BACKLOG.md).
+> Status: 0.2: data, setup in the UI and fast refresh. The card and proximity
+> follow; see [BACKLOG.md](BACKLOG.md).
 
 ## Installation
 
@@ -30,7 +30,8 @@ a minute.
 ## Entities
 
 Per route, **Next departure** (timestamp): the expected departure of the next
-train that runs. Its `departures` attribute lists the next 5 trains:
+train that runs. Its `departures` attribute lists the next trains (5 by
+default, set per route):
 
 | Key | Meaning |
 | --- | --- |
@@ -41,12 +42,36 @@ train that runs. Its `departures` attribute lists the next 5 trains:
 | `platform` | When the provider has assigned it |
 | `cancelled`, `realtime` | |
 
-Per feed (diagnostic): **Realtime status**, **Realtime updated**, **Timetable
-published**.
+Per feed: **Fast refresh** switch, and (diagnostic) **Realtime status**,
+**Realtime updated**, **Timetable published**.
+
+## Fast refresh
+
+Normally realtime data is downloaded every 5 minutes. The **Fast refresh**
+switch downloads at once, then every 15 seconds, and turns off after 60 minutes.
+Turning it on again while it is on starts the 60 minutes again, so an automation
+can keep it on (for example while you are near the station). The intervals and
+the length are set with the feed's **Configure** button.
+
+## Actions
+
+- `gtfs_commute.fast_refresh`: as the switch; optional `config_entry_id` and
+  `duration` (minutes).
+- `gtfs_commute.get_departures`: the departures of a route in a time window.
+
+```yaml
+action: gtfs_commute.get_departures
+data:
+  entity_id: sensor.biatorbagy_budapest_kelenfold_next_departure
+  before: 30    # also the trains of the last 30 minutes
+  after: 1440   # and of the next 24 hours
+response_variable: result
+```
 
 ## How it treats the provider
 
-- One realtime download serves every route, every 5 minutes.
+- One realtime download serves every route, every 5 minutes (15 seconds in
+  fast refresh).
 - Requests with one key are at least 11 seconds apart (MÁV allows 10).
 - The timetable ZIP is downloaded only when the provider's last-modified date
   changed, checked at 03:10, and never more than 3 times an hour.

@@ -38,7 +38,11 @@
           "description": "Every direct train from the departure station to the arrival station, whatever its line. Station names as in the timetable, for example Budapest-Kelenföld.",
           "data": {
             "origin": "Departure station",
-            "destination": "Arrival station"
+            "destination": "Arrival station",
+            "departures": "Departures listed"
+          },
+          "data_description": {
+            "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action."
           }
         },
         "reconfigure": {
@@ -46,7 +50,11 @@
           "description": "Every direct train from the departure station to the arrival station, whatever its line.",
           "data": {
             "origin": "Departure station",
-            "destination": "Arrival station"
+            "destination": "Arrival station",
+            "departures": "Departures listed"
+          },
+          "data_description": {
+            "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action."
           }
         }
       },
@@ -79,6 +87,71 @@
       "timetable": {
         "name": "Timetable published"
       }
+    },
+    "switch": {
+      "fast_refresh": {
+        "name": "Fast refresh"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Refresh",
+        "description": "How often realtime data is downloaded. One download serves every route of the feed.",
+        "data": {
+          "normal_interval": "Normal refresh",
+          "fast_interval": "Fast refresh",
+          "fast_duration": "Fast refresh lasts"
+        },
+        "data_description": {
+          "normal_interval": "Minutes between two downloads.",
+          "fast_interval": "Seconds between two downloads while the Fast refresh switch is on (at least 15).",
+          "fast_duration": "Minutes until the Fast refresh switch turns off. Turning it on again starts the time again."
+        }
+      }
+    }
+  },
+  "services": {
+    "fast_refresh": {
+      "name": "Fast refresh",
+      "description": "Downloads realtime data now, then often, for a while (as turning on the Fast refresh switch).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Feed",
+          "description": "Only this feed; all feeds if empty."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Minutes; the feed's setting if empty."
+        }
+      }
+    },
+    "get_departures": {
+      "name": "Get departures",
+      "description": "Returns the departures of a route in a time window, with realtime data.",
+      "fields": {
+        "entity_id": {
+          "name": "Route",
+          "description": "Next departure sensor of the route."
+        },
+        "before": {
+          "name": "Before",
+          "description": "Also trains that left up to this many minutes ago."
+        },
+        "after": {
+          "name": "After",
+          "description": "Trains leaving within this many minutes."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "feed_not_found": {
+      "message": "No loaded feed with the id {entry_id}."
+    },
+    "route_not_found": {
+      "message": "{entity_id} is not the Next departure sensor of a GTFS Commute route."
     }
   }
 }

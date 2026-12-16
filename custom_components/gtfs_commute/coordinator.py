@@ -10,20 +10,28 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .client import FeedClient, FeedHttpError
 from .const import (
+    CONF_DEPARTURES,
     CONF_DESTINATION,
+    CONF_FAST_DURATION,
+    CONF_FAST_INTERVAL,
+    CONF_NORMAL_INTERVAL,
     CONF_ORIGIN,
     DATA_FOLDER,
     DEFAULT_DEPARTURES,
-    DEFAULT_RT_INTERVAL,
+    DEFAULT_FAST_DURATION,
+    DEFAULT_FAST_INTERVAL,
+    DEFAULT_NORMAL_INTERVAL,
     DOMAIN,
     LOOKAHEAD,
+    MIN_FAST_INTERVAL,
     PLATFORM_LOG_SIZE,
     RT_STALE_AFTER,
     STORAGE_VERSION,
@@ -75,6 +83,7 @@ class RouteConfig:
     subentry_id: str
     origin: str
     destination: str
+    count: int = DEFAULT_DEPARTURES
 
     @property
     def key(self) -> str:
@@ -92,6 +101,7 @@ class StoredState:
     timetable: Timetable | None = None
     last_update: str | None = None
     platform_log: list[dict[str, Any]] = field(default_factory=list)
+    fast_until: str | None = None
 
 
 class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
@@ -107,14 +117,29 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         self, hass: HomeAssistant, entry: ConfigEntry, client: FeedClient
     ) -> None:
         """Set up the coordinator."""
+        options = entry.options
+        self.normal_interval = timedelta(
+            minutes=options.get(CONF_NORMAL_INTERVAL, DEFAULT_NORMAL_INTERVAL)
+        )
+        self.fast_interval = timedelta(
+            seconds=max(
+                options.get(CONF_FAST_INTERVAL, DEFAULT_FAST_INTERVAL),
+                MIN_FAST_INTERVAL,
+            )
+        )
+        self.fast_duration = timedelta(
+            minutes=options.get(CONF_FAST_DURATION, DEFAULT_FAST_DURATION)
+        )
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=f"{DOMAIN} {entry.title}",
-            update_interval=DEFAULT_RT_INTERVAL,
+            update_interval=self.normal_interval,
             always_update=True,
         )
+        self.fast_until: datetime | None = None
+        self._fast_timer: CALLBACK_TYPE | None = None
         self.client = client
         self.health = FeedHealth()
         self.state = StoredState()
@@ -125,6 +150,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
                 subentry_id=subentry.subentry_id,
                 origin=subentry.data[CONF_ORIGIN],
                 destination=subentry.data[CONF_DESTINATION],
+                count=subentry.data.get(CONF_DEPARTURES, DEFAULT_DEPARTURES),
             )
             for subentry in entry.subentries.values()
             if subentry.subentry_type == SUBENTRY_ROUTE
@@ -147,6 +173,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             timetable=data.get("timetable"),
             last_update=data.get("last_update"),
             platform_log=list(data.get("platform_log", [])),
+            fast_until=data.get("fast_until"),
         )
         for item in self.state.platform_log:
             self._platform_seen[item["key"]] = item
@@ -162,6 +189,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             "timetable": self.state.timetable,
             "last_update": self.state.last_update,
             "platform_log": self.state.platform_log,
+            "fast_until": self.state.fast_until,
         }
 
     def _save(self, delay: float = 0) -> None:
@@ -169,6 +197,57 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             self._store.async_delay_save(self._data_to_store, delay)
         else:
             self.hass.async_create_task(self._store.async_save(self._data_to_store()))
+
+    # --- fast mode ---------------------------------------------------------
+
+    async def async_restore_fast(self) -> None:
+        """Continue a fast mode that was on before a restart or reload."""
+        until = dt_util.parse_datetime(self.state.fast_until or "")
+        if until is not None and until > dt_util.utcnow():
+            self._set_fast(until)
+
+    async def async_start_fast(self, duration: timedelta | None = None) -> None:
+        """Refresh now, then often until ``duration`` (default: the option)."""
+        until = dt_util.utcnow() + (duration or self.fast_duration)
+        self._set_fast(until)
+        self.state.fast_until = until.isoformat()
+        self._save()
+        await self.async_refresh()
+
+    @callback
+    def async_stop_fast(self) -> None:
+        """Go back to the normal interval."""
+        self._cancel_fast_timer()
+        self.fast_until = None
+        self.state.fast_until = None
+        self.update_interval = self.normal_interval
+        self._save()
+        self._schedule_refresh()
+        self.async_update_listeners()
+
+    def _set_fast(self, until: datetime) -> None:
+        self._cancel_fast_timer()
+        self.fast_until = until
+        self.update_interval = self.fast_interval
+
+        @callback
+        def _end(_now: datetime) -> None:
+            self._fast_timer = None
+            self.async_stop_fast()
+
+        self._fast_timer = async_track_point_in_utc_time(self.hass, _end, until)
+        self._schedule_refresh()
+        self.async_update_listeners()
+
+    def _cancel_fast_timer(self) -> None:
+        if self._fast_timer is not None:
+            self._fast_timer()
+            self._fast_timer = None
+
+    async def async_shutdown(self) -> None:
+        """Stop the fast mode timer with the coordinator."""
+        self._cancel_fast_timer()
+        await super().async_shutdown()
 
     # --- static timetable --------------------------------------------------
 
@@ -335,11 +414,22 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         now = dt_util.utcnow()
         self.departures = {
             route.subentry_id: self.index.departures(
-                route.key, now, feed, DEFAULT_DEPARTURES, LOOKAHEAD
+                route.key, now, feed, route.count, LOOKAHEAD
             )
             for route in self.routes
         }
         self._log_platforms(now)
+
+    def departures_window(
+        self, subentry_id: str, before: timedelta, after: timedelta
+    ) -> list[Departure]:
+        """Return every departure of a route from ``before`` ago to ``after``."""
+        route = next((r for r in self.routes if r.subentry_id == subentry_id), None)
+        if route is None or self.index is None:
+            return []
+        return self.index.departures(
+            route.key, dt_util.utcnow(), self.data, None, after, before
+        )
 
     def _log_platforms(self, now: datetime) -> None:
         """Note when a departure first got realtime data and a platform."""

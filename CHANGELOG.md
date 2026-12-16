@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+Setup in the UI and fast refresh.
+
+### Added
+
+- **Fast refresh** switch per feed: downloads realtime data at once, then every 15 seconds, and turns itself off after 60 minutes. Turning it on while it is on starts the time again (also from an automation). It continues after a restart or reload. Attribute `until` says when it ends.
+- **Refresh options** of a feed (Configure): normal refresh (default 5 minutes), fast refresh (default 15 seconds, at least 15) and how long fast refresh lasts (default 60 minutes).
+- **Departures listed** per route (1 to 10, default 5) when adding or changing a route.
+- **Action `gtfs_commute.fast_refresh`**: as turning on the switch, optionally for one feed and with its own duration in minutes.
+- **Action `gtfs_commute.get_departures`**: returns the departures of a route in a time window, for example the trains of the last 30 minutes and of the next 24 hours, with realtime data. For automations and the card of 0.3.
 
 ### Changed
 
