@@ -11,8 +11,8 @@ const DOMAIN = "gtfs_commute";
 
 // While the card is visible it asks for fast refresh this long, again and
 // again (the action only lengthens a longer fast refresh, never shortens it).
-const VISIBLE_FAST_MINUTES = 5;
-const VISIBLE_FAST_EVERY = 4 * 60 * 1000;
+const VISIBLE_FAST_MINUTES = 30;
+const VISIBLE_FAST_EVERY = 5 * 60 * 1000;
 // The departures are fetched again at least this often.
 const FETCH_EVERY = 60 * 1000;
 // Departures searched ahead (minutes), as the route sensor does.
