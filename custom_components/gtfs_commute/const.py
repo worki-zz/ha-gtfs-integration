@@ -39,6 +39,7 @@ MIN_FAST_INTERVAL: Final = 15
 SERVICE_FAST_REFRESH: Final = "fast_refresh"
 SERVICE_GET_DEPARTURES: Final = "get_departures"
 ATTR_DURATION: Final = "duration"
+ATTR_EXTEND: Final = "extend"
 ATTR_BEFORE: Final = "before"
 ATTR_AFTER: Final = "after"
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
@@ -55,3 +56,7 @@ DATA_FOLDER: Final = DOMAIN
 
 # Platform log entries kept for the diagnostics download.
 PLATFORM_LOG_SIZE: Final = 300
+
+# Dashboard card module, served from the integration's frontend folder.
+CARD_URL_BASE: Final = f"/{DOMAIN}_frontend"
+CARD_FILENAME: Final = "gtfs-commute-card.js"

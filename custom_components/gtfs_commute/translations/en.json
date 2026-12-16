@@ -121,9 +121,17 @@
           "name": "Feed",
           "description": "Only this feed; all feeds if empty."
         },
+        "entity_id": {
+          "name": "Route",
+          "description": "Instead of the feed: the feed of this route's Next departure sensor."
+        },
         "duration": {
           "name": "Duration",
-          "description": "Minutes; the feed's setting if empty."
+          "description": "Minutes; the feed's setting if empty. 0 turns fast refresh off."
+        },
+        "extend": {
+          "name": "Only extend",
+          "description": "If fast refresh is already on, only make it last longer, never shorter."
         }
       }
     },

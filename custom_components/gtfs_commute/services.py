@@ -21,16 +21,20 @@ from .const import (
     ATTR_BEFORE,
     ATTR_CONFIG_ENTRY_ID,
     ATTR_DURATION,
+    ATTR_EXTEND,
     DOMAIN,
     SERVICE_FAST_REFRESH,
     SERVICE_GET_DEPARTURES,
 )
 from .coordinator import GtfsCommuteCoordinator
+from .departures import Departure
 
 FAST_REFRESH_SCHEMA = vol.Schema(
     {
-        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
-        vol.Optional(ATTR_DURATION): vol.All(vol.Coerce(int), vol.Range(1, 720)),
+        vol.Exclusive(ATTR_CONFIG_ENTRY_ID, "feed"): cv.string,
+        vol.Exclusive("entity_id", "feed"): cv.entity_id,
+        vol.Optional(ATTR_DURATION): vol.All(vol.Coerce(int), vol.Range(0, 720)),
+        vol.Optional(ATTR_EXTEND, default=False): cv.boolean,
     }
 )
 
@@ -59,24 +63,8 @@ def _coordinators(hass: HomeAssistant) -> dict[str, GtfsCommuteCoordinator]:
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions of the integration."""
 
-    async def fast_refresh(call: ServiceCall) -> None:
-        coordinators = _coordinators(hass)
-        entry_id = call.data.get(ATTR_CONFIG_ENTRY_ID)
-        if entry_id is not None:
-            if entry_id not in coordinators:
-                raise ServiceValidationError(
-                    translation_domain=DOMAIN,
-                    translation_key="feed_not_found",
-                    translation_placeholders={"entry_id": entry_id},
-                )
-            coordinators = {entry_id: coordinators[entry_id]}
-        minutes = call.data.get(ATTR_DURATION)
-        duration = timedelta(minutes=minutes) if minutes else None
-        for coordinator in coordinators.values():
-            await coordinator.async_start_fast(duration)
-
-    async def get_departures(call: ServiceCall) -> ServiceResponse:
-        entity_id: str = call.data["entity_id"]
+    def route_of(entity_id: str) -> tuple[GtfsCommuteCoordinator, str]:
+        """Return the coordinator and subentry of a route's sensor."""
         registry_entry = er.async_get(hass).async_get(entity_id)
         coordinator = (
             _coordinators(hass).get(registry_entry.config_entry_id or "")
@@ -93,8 +81,36 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_key="route_not_found",
                 translation_placeholders={"entity_id": entity_id},
             )
-        departures = coordinator.departures_window(
-            registry_entry.config_subentry_id,
+        return coordinator, registry_entry.config_subentry_id
+
+    async def fast_refresh(call: ServiceCall) -> None:
+        coordinators = _coordinators(hass)
+        entry_id = call.data.get(ATTR_CONFIG_ENTRY_ID)
+        if "entity_id" in call.data:
+            coordinator, _subentry = route_of(call.data["entity_id"])
+            coordinators = {coordinator.config_entry.entry_id: coordinator}
+        elif entry_id is not None:
+            if entry_id not in coordinators:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="feed_not_found",
+                    translation_placeholders={"entry_id": entry_id},
+                )
+            coordinators = {entry_id: coordinators[entry_id]}
+        minutes = call.data.get(ATTR_DURATION)
+        for coordinator in coordinators.values():
+            if minutes == 0:
+                coordinator.async_stop_fast()
+            else:
+                await coordinator.async_start_fast(
+                    timedelta(minutes=minutes) if minutes else None,
+                    extend=call.data[ATTR_EXTEND],
+                )
+
+    async def get_departures(call: ServiceCall) -> ServiceResponse:
+        coordinator, subentry_id = route_of(call.data["entity_id"])
+        departures: list[Departure] = coordinator.departures_window(
+            subentry_id,
             timedelta(minutes=call.data[ATTR_BEFORE]),
             timedelta(minutes=call.data[ATTR_AFTER]),
         )

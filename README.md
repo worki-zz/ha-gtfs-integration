@@ -7,8 +7,8 @@ cancellations. No picking between lines and directions.
 Built on GTFS and GTFS-RT. The first provider preset is **MÁV** (MÁV, GYSEV,
 HÉV in Hungary).
 
-> Status: 0.2: data, setup in the UI and fast refresh. The card and proximity
-> follow; see [BACKLOG.md](BACKLOG.md).
+> Status: 0.3: data, setup in the UI, fast refresh and the dashboard card.
+> Proximity follows; see [BACKLOG.md](BACKLOG.md).
 
 ## Installation
 
@@ -38,9 +38,14 @@ default, set per route):
 | `scheduled_departure`, `expected_departure` | At the departure station |
 | `scheduled_arrival`, `expected_arrival` | At the arrival station |
 | `delay`, `arrival_delay` | Minutes; `null` without realtime data |
-| `train`, `line`, `color`, `headsign` | For example `4425 személyvonat`, `S12`, `00A0E3`, `Budapest-Déli` |
+| `train`, `line`, `color`, `text_color`, `headsign` | For example `4425 személyvonat`, `S12`, `00A0E3`, `FFFFFF`, `Budapest-Déli` |
 | `platform` | When the provider has assigned it |
+| `platform_changed` | The platform differs from the one first given |
 | `cancelled`, `realtime` | |
+| `trip_id`, `service_date` | Identify the train |
+
+The sensor also has `realtime_status`, `realtime_updated` and
+`fast_refresh_until` of its feed, for the card.
 
 Per feed: **Fast refresh** switch, and (diagnostic) **Realtime status**,
 **Realtime updated**, **Timetable published**.
@@ -53,10 +58,33 @@ Turning it on again while it is on starts the 60 minutes again, so an automation
 can keep it on (for example while you are near the station). The intervals and
 the length are set with the feed's **Configure** button.
 
+## Card
+
+The **GTFS Commute** card is in the dashboard's card picker; nothing to add
+by hand. Pick a route's Next departure sensor; the rest is optional.
+
+```yaml
+type: custom:gtfs-commute-card
+entity: sensor.biatorbagy_budapest_kelenfold_next_departure
+title: Biatorbágy         # default: the route device's name
+count: 5                  # trains shown
+hide_within: 0            # hide trains leaving within this many minutes
+past_minutes: 60          # earlier trains per tap on the icon or title
+fast_while_visible: true  # keep fast refresh on while the card is on screen
+refresh_button: true      # top right: start or stop fast refresh
+show_arrival: false       # arrival time under the destination
+compact: false            # only the next train
+```
+
+Colours come from the Home Assistant theme, except the line badge, which uses
+the line's colours from the timetable. **More** shows more trains with each
+tap; the grey reset button goes back to the default list.
+
 ## Actions
 
-- `gtfs_commute.fast_refresh`: as the switch; optional `config_entry_id` and
-  `duration` (minutes).
+- `gtfs_commute.fast_refresh`: as the switch; optional `config_entry_id` or
+  `entity_id` (a route's sensor), `duration` (minutes; `0` turns it off) and
+  `extend` (only lengthen a running fast refresh).
 - `gtfs_commute.get_departures`: the departures of a route in a time window.
 
 ```yaml

@@ -30,11 +30,22 @@ jobs:
           python-version: "3.14"
       - name: Check that the tag matches the versions
         run: python scripts/check_version.py "$TAG"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the card
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
       - name: Create the zip
         working-directory: custom_components/gtfs_commute
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          zip -r "$GITHUB_WORKSPACE/dist/gtfs_commute.zip" . -x "__pycache__/*" "*.pyc"
+          test -s frontend/gtfs-commute-card.js
+          zip -r "$GITHUB_WORKSPACE/dist/gtfs_commute.zip" . -x "__pycache__/*" "*.pyc" "frontend/.gitkeep"
       - name: Create the release
         if: github.event_name == 'workflow_dispatch'
         env:

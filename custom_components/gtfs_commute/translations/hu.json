@@ -121,9 +121,17 @@
           "name": "Adatforrás",
           "description": "Csak ez az adatforrás; üresen az összes."
         },
+        "entity_id": {
+          "name": "Útvonal",
+          "description": "Az adatforrás helyett: ennek az útvonalnak a Következő indulás szenzora szerinti adatforrás."
+        },
         "duration": {
           "name": "Időtartam",
-          "description": "Perc; üresen az adatforrás beállítása."
+          "description": "Perc; üresen az adatforrás beállítása. 0 kikapcsolja a sűrű frissítést."
+        },
+        "extend": {
+          "name": "Csak hosszabbítás",
+          "description": "Ha a sűrű frissítés már be van kapcsolva, csak meghosszabbítja, sosem rövidíti."
         }
       }
     },

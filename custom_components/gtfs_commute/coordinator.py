@@ -206,9 +206,21 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         if until is not None and until > dt_util.utcnow():
             self._set_fast(until)
 
-    async def async_start_fast(self, duration: timedelta | None = None) -> None:
-        """Refresh now, then often until ``duration`` (default: the option)."""
+    async def async_start_fast(
+        self, duration: timedelta | None = None, extend: bool = False
+    ) -> None:
+        """Refresh now, then often until ``duration`` (default: the option).
+
+        With ``extend`` a fast mode that is already on is only lengthened,
+        never shortened, and no extra download is made for it.
+        """
         until = dt_util.utcnow() + (duration or self.fast_duration)
+        if extend and self.fast_until is not None:
+            if until > self.fast_until:
+                self._set_fast(until)
+                self.state.fast_until = until.isoformat()
+                self._save()
+            return
         self._set_fast(until)
         self.state.fast_until = until.isoformat()
         self._save()
@@ -419,6 +431,8 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             for route in self.routes
         }
         self._log_platforms(now)
+        for route in self.routes:
+            self._mark_platform_changes(route, self.departures[route.subentry_id])
 
     def departures_window(
         self, subentry_id: str, before: timedelta, after: timedelta
@@ -427,9 +441,26 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         route = next((r for r in self.routes if r.subentry_id == subentry_id), None)
         if route is None or self.index is None:
             return []
-        return self.index.departures(
+        departures = self.index.departures(
             route.key, dt_util.utcnow(), self.data, None, after, before
         )
+        self._mark_platform_changes(route, departures)
+        return departures
+
+    def _mark_platform_changes(
+        self, route: RouteConfig, departures: list[Departure]
+    ) -> None:
+        """Flag the departures whose platform changed after it was first given."""
+        for departure in departures:
+            item = self._platform_seen.get(
+                f"{departure.trip_id}|{departure.service_date}|{route.origin}"
+            )
+            departure.platform_changed = bool(
+                item
+                and departure.platform
+                and item.get("platform_changed_from")
+                and item["platform"] == departure.platform
+            )
 
     def _log_platforms(self, now: datetime) -> None:
         """Note when a departure first got realtime data and a platform."""

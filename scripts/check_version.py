@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import sys
 import tomllib
 
@@ -21,9 +22,14 @@ def _versions() -> dict[str, str]:
         (ROOT / "custom_components/gtfs_commute/manifest.json").read_text()
     )
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    package = json.loads((ROOT / "frontend/package.json").read_text())
+    version_ts = (ROOT / "frontend/src/version.ts").read_text()
+    match = re.search(r'VERSION = "([^"]+)"', version_ts)
     return {
         "manifest.json": manifest["version"],
         "pyproject.toml": pyproject["project"]["version"],
+        "frontend/package.json": package["version"],
+        "frontend/src/version.ts": match.group(1) if match else "missing",
     }
 
 

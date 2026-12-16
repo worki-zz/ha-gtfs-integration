@@ -27,6 +27,7 @@ from .const import (
     STORAGE_VERSION,
 )
 from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
+from .frontend_setup import async_register_card
 from .providers import PROVIDERS
 from .services import async_setup_services
 
@@ -39,8 +40,9 @@ TICK = timedelta(seconds=30)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the actions."""
+    """Register the actions and the dashboard card."""
     async_setup_services(hass)
+    await async_register_card(hass)
     return True
 
 

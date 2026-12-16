@@ -16,3 +16,8 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+
+# Frontend
+node_modules/
+# The card is built by `npm run build` and shipped in the release zip.
+custom_components/gtfs_commute/frontend/*.js
