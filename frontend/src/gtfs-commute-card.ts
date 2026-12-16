@@ -565,7 +565,7 @@ class GtfsCommuteCard extends LitElement {
     }
     .row {
       display: grid;
-      grid-template-columns: 44px auto minmax(0, 1fr) auto;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
       column-gap: 12px;
       align-items: center;
       padding: 8px 16px;
@@ -576,7 +576,7 @@ class GtfsCommuteCard extends LitElement {
     .row.compact {
       border-top: none;
       padding: 12px 16px;
-      grid-template-columns: 48px auto minmax(0, 1fr) auto;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
     }
     .compact-card {
       cursor: pointer;
@@ -615,7 +615,7 @@ class GtfsCommuteCard extends LitElement {
       min-width: 24px;
       height: 24px;
       box-sizing: border-box;
-      padding: 0 4px;
+      padding: 0 7px;
       border-radius: 4px;
       display: inline-flex;
       align-items: center;
