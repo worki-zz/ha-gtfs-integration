@@ -843,9 +843,11 @@ class GtfsCommuteCard extends LitElement {
       color: var(--error-color);
       font-variant-numeric: tabular-nums;
     }
-    .is-departed .delay,
     .not-live .delay {
-      color: inherit;
+      color: var(--primary-text-color);
+    }
+    .is-departed .delay {
+      color: var(--disabled-text-color);
     }
     .scheduled {
       color: var(--secondary-text-color);

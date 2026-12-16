@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+### Fixed
+
+- Card: the **+N** delay of a departed train is grey too.
+
 ## 0.5.1
 
 ### Changed
