@@ -12,7 +12,7 @@ The dashboard card.
   - Notes under the destination: *Delayed N min* (from 10 minutes), *Platform changed*, *Departed N min ago*, and optionally the arrival time.
   - Header: title (the route device's name unless set), *Updated N sec/min ago* (red when the realtime data is stale), and a refresh button that starts or stops fast refresh (green spinning icon while it is on, red ! when the data is stale).
   - Tapping the icon or the title shows earlier trains, a further window with each tap (60 minutes by default, up to 12 hours). **More** shows more trains with each tap; the grey reset button next to it goes back to the default list.
-  - Fast refresh while the card is on screen (on by default).
+  - Fast refresh while the card is on screen (on by default): it asks for 30 minutes and extends that every 5 minutes.
   - Options: trains shown (5), hide trains leaving within N minutes, earlier trains window, refresh button, arrival time, compact view (next train only, with the following train's time and the train's final destination).
 - Route sensor attributes for the card: `realtime_status`, `realtime_updated`, `fast_refresh_until`; per departure `text_color`, `platform_changed`, `service_date`.
 - **Action `gtfs_commute.fast_refresh`**: `entity_id` (a route instead of a feed), `duration: 0` turns fast refresh off, `extend` only makes a running fast refresh longer.
