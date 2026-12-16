@@ -39,5 +39,8 @@ to Low unless a priority is agreed for it.
 ### Routes with a change
 *Area: Data.* For example Budapest-Déli → Budapest-Kelenföld → Biatorbágy. *(2026-12-16)*
 
+### Keep realtime data of departed trains for 24 hours
+*Area: Data.* Store the last realtime state (delay, platform, cancellation) of each route departure for 24 hours, so departed trains keep their realtime colours and notes after a restart and when loaded with an earlier time window. Today only the latest feed is kept, in memory. *(Kristóf, 2026-12-16)*
+
 ### More providers
 *Area: Providers.* Volán (same key format, `/volan/`), BKK, or any GTFS / GTFS-RT feed by URL. *(Kristóf, 2026-12-16)*
