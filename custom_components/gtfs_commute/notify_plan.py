@@ -60,6 +60,7 @@ class TrainView:
 
     key: str
     line: str
+    headsign: str  # where the train goes
     departure: datetime  # local; expected, or scheduled without live data
     delay: int  # minutes
     platform: str | None
@@ -110,6 +111,10 @@ class Notification:
     relevance: float
     sound: bool
     progress: tuple[int, int] | None = None
+    # The time, first in bold on Android (where the short status only shows
+    # in the status bar), before the first line when that is a status line.
+    time: str = ""
+    status_line: bool = False
 
     def content(self) -> tuple[Any, ...]:
         """Return what the person sees, to skip sending the same again."""
@@ -122,6 +127,8 @@ class Notification:
             self.color,
             self.relevance,
             self.progress,
+            self.time,
+            self.status_line,
         )
 
 
@@ -197,7 +204,8 @@ def _tag(situation: Situation | None) -> str | None:
         return tag_for(situation.person, situation.route, situation.ride.key)
     if situation.train is None:
         return None
-    return tag_for(situation.person, situation.route, situation.train.line)
+    train = situation.train
+    return tag_for(situation.person, situation.route, f"{train.line}_{train.headsign}")
 
 
 def _reset(memory: Memory) -> None:
@@ -276,7 +284,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         ):
             sound = True
 
-    title = f"{train.line} from {situation.origin}"
+    title = f"{train.line} to {train.headsign}"
     next_line: Line = (
         ((f"Next {_hhmm(situation.next_departure)}", None),)
         if situation.next_departure
@@ -292,6 +300,8 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             color=WHITE,
             relevance=0.3,
             sound=False,
+            time=_hhmm(train.departure),
+            status_line=True,
         )
     if train.cancelled:
         return Notification(
@@ -324,12 +334,9 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             platform = ((f"Platform {train.platform}", PLATFORM),)
         else:
             platform = ()
+        # Nothing about the platform until it is known.
         if platform:
             first = (*platform, (" · ", None), *delay) if delay else platform
-        elif delay:
-            first = (*delay, (" · platform not known yet", None))
-        else:
-            first = (("Platform not known yet", None),)
     lines = _lines(first, next_line)
 
     changed = memory.changed_until is not None and now < memory.changed_until
@@ -346,6 +353,8 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         color=AMBER if changed else (RED if late else GREEN),
         relevance=relevance,
         sound=sound,
+        time=_hhmm(train.departure),
+        status_line=bool(first),
     )
 
 
@@ -390,6 +399,8 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
             max(0, min(ride.progress, ride.progress_max)),
             max(ride.progress_max, 1),
         ),
+        time=_hhmm(ride.arrival),
+        status_line=bool(first),
     )
 
 
@@ -408,14 +419,21 @@ _HTML_STYLE = {
 }
 
 
-def _html(lines: tuple[Line, ...]) -> str:
+def _html(item: Notification) -> str:
     def part(text: str, style: str | None) -> str:
         escaped = html.escape(text, quote=False)
         if style is None:
             return escaped
         return _HTML_STYLE[style].format(red=RED, amber=AMBER, text=escaped)
 
-    return "<br>".join("".join(part(t, s) for t, s in line) for line in lines)
+    lines = ["".join(part(t, s) for t, s in line) for line in item.lines]
+    if item.time:
+        time = f"<b>{html.escape(item.time)}</b>"
+        if item.status_line and lines:
+            lines[0] = f"{time} · {lines[0]}"
+        else:
+            lines.insert(0, time)
+    return "<br>".join(lines)
 
 
 def payload(
@@ -442,7 +460,7 @@ def payload(
             data["progress"], data["progress_max"] = item.progress
         if url:
             data["clickAction"] = url
-        message = _html(item.lines)
+        message = _html(item)
     else:
         data |= {
             "notification_icon_color": item.color,

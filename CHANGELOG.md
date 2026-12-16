@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0
+
+Train details.
+
+### Added
+
+- **Train details**: tap a train on the card for all its stops, from where you board (5 stops by default; earlier, later and in-between stops open with a tap), with expected times, platforms, skipped stops, and where the train is now. The header shows the delay where you board (on the train: where you get off).
+- **Follow this train** in the details: live notifications of that train first, then of the route if you stay behind; *Stop* ends it.
+- Actions: `gtfs_commute.get_train` (every stop of a train), `follow_route` with `trip_id` and `service_date` (follows until the train arrives).
+
+### Changed
+
+- Card header: *Average +N min* in plain text under the title, as part of the route menu button, which now has a hover background. The route menu shows only the titles.
+- The average delay weighs the latest trains most (a train that left counts half as much every 15 minutes).
+- Choosing the route the location already shows is not a manual choice.
+- **Later** and **Earlier** reach 24 hours ahead and back, then the button goes.
+- Live notifications: the title names where the train goes (*S12 to Budapest-Déli*); on Android the message starts with the time in bold; nothing about the platform until it is known.
+
 ## 0.7.1
 
 ### Changed

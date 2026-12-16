@@ -82,6 +82,28 @@ export interface Departure {
   service_date?: string;
 }
 
+/** One stop of a train, as the get_train action gives it. */
+export interface TrainStop {
+  name: string;
+  scheduled_arrival: string | null;
+  scheduled_departure: string | null;
+  expected_arrival: string | null;
+  expected_departure: string | null;
+  delay: number | null;
+  platform: string | null;
+  skipped: boolean;
+}
+
+/** The get_train action's response. */
+export interface TrainResponse {
+  departure: Departure;
+  board: number;
+  alight: number;
+  stops: TrainStop[];
+  person: string | null;
+  following: "train" | "route" | null;
+}
+
 declare global {
   interface Window {
     customCards?: Array<Record<string, unknown>>;

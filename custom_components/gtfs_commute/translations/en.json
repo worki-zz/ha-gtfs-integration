@@ -199,7 +199,37 @@
         },
         "duration": {
           "name": "Duration",
-          "description": "Minutes. 0 stops following."
+          "description": "Minutes; 60 if empty, or until the train arrives when following a train. 0 stops following."
+        },
+        "trip_id": {
+          "name": "Trip",
+          "description": "Follow this train (trip_id of a departure) first, then the route."
+        },
+        "service_date": {
+          "name": "Service date",
+          "description": "Service date of the train (YYYYMMDD), with the trip."
+        }
+      }
+    },
+    "get_train": {
+      "name": "Get train",
+      "description": "Returns every stop of a train with realtime times and platforms, and where the route boards and alights.",
+      "fields": {
+        "entity_id": {
+          "name": "Route",
+          "description": "Next departure sensor of the route."
+        },
+        "trip_id": {
+          "name": "Trip",
+          "description": "trip_id of the departure."
+        },
+        "service_date": {
+          "name": "Service date",
+          "description": "service_date of the departure (YYYYMMDD)."
+        },
+        "person": {
+          "name": "Person",
+          "description": "Whose following is reported; the calling user's if empty."
         }
       }
     }
@@ -213,6 +243,9 @@
     },
     "person_not_found": {
       "message": "No person is linked to this user. Choose a person."
+    },
+    "train_not_found": {
+      "message": "No such train on this route around now."
     }
   }
 }

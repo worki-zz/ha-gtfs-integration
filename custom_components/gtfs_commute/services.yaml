@@ -36,7 +36,7 @@ get_departures:
       selector:
         number:
           min: 0
-          max: 720
+          max: 1440
           unit_of_measurement: min
           mode: box
     after:
@@ -62,10 +62,37 @@ follow_route:
         entity:
           domain: person
     duration:
-      default: 60
       selector:
         number:
           min: 0
           max: 720
           unit_of_measurement: min
           mode: box
+    trip_id:
+      selector:
+        text:
+    service_date:
+      selector:
+        text:
+
+get_train:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: gtfs_commute
+          domain: sensor
+          device_class: timestamp
+    trip_id:
+      required: true
+      selector:
+        text:
+    service_date:
+      required: true
+      selector:
+        text:
+    person:
+      selector:
+        entity:
+          domain: person

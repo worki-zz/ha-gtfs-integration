@@ -37,6 +37,7 @@ ROUTE = "01JFROUTE0000000000000000A"
 S12 = TrainView(
     key="trip1|20261216",
     line="S12",
+    headsign="Budapest-Déli",
     departure=datetime(2026, 12, 16, 14, 32, tzinfo=TZ),
     delay=0,
     platform=None,
@@ -83,7 +84,7 @@ def _text(item: Notification) -> str:
 def test_on_the_way_on_time_is_silent() -> None:
     memory = Memory()
     item = _one(plan(_way(), memory))
-    assert item.title == "S12 from Biatorbágy"
+    assert item.title == "S12 to Budapest-Déli"
     assert item.critical_text == "14:32"
     assert _text(item) == "Next 14:47"
     assert item.color == GREEN
@@ -142,13 +143,13 @@ def test_arriving_without_platform_is_silent() -> None:
     item = _one(plan(_way(phase=STATION), memory))
     assert not item.sound
     assert item.critical_text == "14:32"
-    assert _text(item) == "Platform not known yet\nNext 14:47"
+    assert _text(item) == "Next 14:47"
     # The platform announced later: silent, no "Pl N".
     item = _one(plan(_way(phase=STATION, train=replace(S12, platform="3")), memory))
     assert not item.sound
     assert item.critical_text == "14:32"
     late = _one(plan(_way(phase=STATION, train=_late(7)), Memory(phase=STATION)))
-    assert _text(late) == "Delay: +7 min · platform not known yet\nNext 14:47"
+    assert _text(late) == "Delay: +7 min\nNext 14:47"
 
 
 def test_platform_change_at_station() -> None:
@@ -197,7 +198,7 @@ def test_other_line_clears_and_starts_new_item() -> None:
     items = plan(_way(train=replace(S12, key="trip3|20261216", line="G43")), memory)
     assert items[0] == Clear(first.tag)
     assert isinstance(items[1], Notification)
-    assert items[1].title == "G43 from Biatorbágy"
+    assert items[1].title == "G43 to Budapest-Déli"
 
 
 def test_idle_clears() -> None:
@@ -256,7 +257,7 @@ def test_tag_is_valid() -> None:
 def test_payload_per_os() -> None:
     item = _one(plan(_way(train=_late(12)), Memory()))
     ios = payload(item, android=False, url="/lovelace/trains")
-    assert ios["title"] == "S12 from Biatorbágy"
+    assert ios["title"] == "S12 to Budapest-Déli"
     assert ios["message"] == "Delay: +12 min\nNext 14:47"
     assert ios["data"] == {
         "tag": item.tag,
@@ -270,12 +271,16 @@ def test_payload_per_os() -> None:
     }
     android = payload(item, android=True, url="/lovelace/trains")
     assert android["message"] == (
-        'Delay: <b><font color="#F44336">+12 min</font></b><br>Next 14:47'
+        '<b>14:44</b> · Delay: <b><font color="#F44336">+12 min</font></b>'
+        "<br>Next 14:47"
     )
     assert android["data"]["color"] == RED
     assert android["data"]["alert_once"] is True
     assert android["data"]["clickAction"] == "/lovelace/trains"
     assert "progress" not in android["data"]
+    # Without a status line the time gets its own line.
+    on_time = _one(plan(_way(), Memory()))
+    assert payload(on_time, android=True)["message"] == "<b>14:32</b><br>Next 14:47"
     assert payload(Clear("x"), android=True) == {
         "message": CLEAR,
         "data": {"tag": "x"},
