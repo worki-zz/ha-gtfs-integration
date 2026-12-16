@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a feed",
+        "description": "Choose the provider and enter the API key you got from it. Routes are added afterwards, with the feed's Add route button.",
+        "data": {
+          "provider": "Provider",
+          "api_key": "API key"
+        }
+      },
+      "reconfigure": {
+        "title": "Change the API key",
+        "description": "New API key for {provider}.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The provider refused the key. Check that it was copied in full, without spaces.",
+      "cannot_connect": "The provider could not be reached. Try again in a minute."
+    },
+    "abort": {
+      "already_configured": "This provider is already set up.",
+      "reconfigure_successful": "The key was changed."
+    }
+  },
+  "config_subentries": {
+    "route": {
+      "entry_type": "Route",
+      "initiate_flow": {
+        "user": "Add route"
+      },
+      "step": {
+        "user": {
+          "title": "Add a route",
+          "description": "Every direct train from the departure station to the arrival station, whatever its line. Station names as in the timetable, for example Budapest-Kelenföld.",
+          "data": {
+            "origin": "Departure station",
+            "destination": "Arrival station"
+          }
+        },
+        "reconfigure": {
+          "title": "Change the route",
+          "description": "Every direct train from the departure station to the arrival station, whatever its line.",
+          "data": {
+            "origin": "Departure station",
+            "destination": "Arrival station"
+          }
+        }
+      },
+      "error": {
+        "station_not_found": "No station with this name in the timetable.",
+        "same_station": "The departure and arrival stations are the same."
+      },
+      "abort": {
+        "reconfigure_successful": "The route was changed."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_departure": {
+        "name": "Next departure"
+      },
+      "realtime_status": {
+        "name": "Realtime status",
+        "state": {
+          "ok": "OK",
+          "stale": "Stale",
+          "error": "Error",
+          "waiting": "Waiting"
+        }
+      },
+      "realtime_updated": {
+        "name": "Realtime updated"
+      },
+      "timetable": {
+        "name": "Timetable published"
+      }
+    }
+  }
+}

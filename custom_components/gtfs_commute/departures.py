@@ -1,0 +1,201 @@
+"""Next departures of a route: timetable plus realtime, matched per trip.
+
+Pure Python without Home Assistant imports.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from .realtime import CallEstimate, RealtimeFeed, estimate_call
+from .static import Timetable
+
+# Departures whose scheduled time passed longer ago than this are not
+# considered even when delayed.
+MAX_DELAY = timedelta(hours=4)
+
+
+@dataclass(slots=True)
+class Departure:
+    """One departure of a route, with what the realtime feed says about it."""
+
+    trip_id: str
+    service_date: str
+    train: str
+    line: str
+    color: str | None
+    text_color: str | None
+    headsign: str
+    origin_sequence: int
+    destination_sequence: int
+    scheduled_departure: datetime
+    expected_departure: datetime
+    scheduled_arrival: datetime
+    expected_arrival: datetime
+    delay: int | None
+    arrival_delay: int | None
+    platform: str | None
+    platform_stop_id: str | None
+    cancelled: bool
+    realtime: bool
+
+    def as_attribute(self) -> dict[str, object]:
+        """Return the departure as a state attribute entry."""
+        return {
+            "scheduled_departure": self.scheduled_departure.isoformat(),
+            "expected_departure": self.expected_departure.isoformat(),
+            "scheduled_arrival": self.scheduled_arrival.isoformat(),
+            "expected_arrival": self.expected_arrival.isoformat(),
+            "delay": _minutes(self.delay),
+            "arrival_delay": _minutes(self.arrival_delay),
+            "train": self.train,
+            "line": self.line,
+            "color": self.color,
+            "headsign": self.headsign,
+            "platform": self.platform,
+            "cancelled": self.cancelled,
+            "realtime": self.realtime,
+            "trip_id": self.trip_id,
+        }
+
+
+def _minutes(seconds: int | None) -> int | None:
+    return None if seconds is None else round(seconds / 60)
+
+
+class TimetableIndex:
+    """A timetable with its service days as sets, for repeated lookups."""
+
+    def __init__(self, timetable: Timetable) -> None:
+        """Index the timetable."""
+        self.timetable = timetable
+        self.tz = ZoneInfo(timetable["timezone"])
+        self.service_days = {
+            service_id: set(days) for service_id, days in timetable["services"].items()
+        }
+
+    def service_base(self, day: date) -> datetime:
+        """Return noon minus 12 hours of a service day (GTFS time zero)."""
+        return datetime.combine(day, time(12), self.tz) - timedelta(hours=12)
+
+    def departures(
+        self,
+        key: str,
+        now: datetime,
+        feed: RealtimeFeed | None,
+        count: int,
+        lookahead: timedelta,
+    ) -> list[Departure]:
+        """Return the next ``count`` departures of route ``key`` after ``now``."""
+        route = self.timetable["routes"].get(key)
+        if route is None:
+            return []
+        local_now = now.astimezone(self.tz)
+        earliest = now - MAX_DELAY
+        latest = now + lookahead
+        # Trips after midnight belong to the previous service day.
+        first_day = local_now.date() - timedelta(days=2)
+        days = [
+            first_day + timedelta(days=offset)
+            for offset in range(
+                (latest.astimezone(self.tz).date() - first_day).days + 1
+            )
+        ]
+        results: list[Departure] = []
+        for trip_id, origin_index, destination_index in route["trips"]:
+            trip = self.timetable["trips"][trip_id]
+            running = self.service_days.get(trip["service_id"], set())
+            origin = trip["stops"][origin_index]
+            destination = trip["stops"][destination_index]
+            for day in days:
+                service_date = day.strftime("%Y%m%d")
+                if service_date not in running:
+                    continue
+                base = self.service_base(day)
+                scheduled_departure = base + timedelta(seconds=origin[3] or 0)
+                if not earliest <= scheduled_departure <= latest:
+                    continue
+                scheduled_arrival = base + timedelta(seconds=destination[2] or 0)
+                departure = self._departure(
+                    trip_id,
+                    service_date,
+                    origin,
+                    destination,
+                    scheduled_departure,
+                    scheduled_arrival,
+                    feed,
+                )
+                shown_until = (
+                    departure.scheduled_departure
+                    if departure.cancelled
+                    else departure.expected_departure
+                )
+                if shown_until >= now:
+                    results.append(departure)
+        results.sort(key=lambda d: (d.expected_departure, d.scheduled_departure))
+        return results[:count]
+
+    def _departure(
+        self,
+        trip_id: str,
+        service_date: str,
+        origin: list[object],
+        destination: list[object],
+        scheduled_departure: datetime,
+        scheduled_arrival: datetime,
+        feed: RealtimeFeed | None,
+    ) -> Departure:
+        trip = self.timetable["trips"][trip_id]
+        origin_sequence = int(str(origin[0]))
+        destination_sequence = int(str(destination[0]))
+        update = feed.get(trip_id, service_date) if feed is not None else None
+        at_origin = CallEstimate(None, None, None, skipped=False, exact=False)
+        at_destination = at_origin
+        cancelled = False
+        if update is not None:
+            cancelled = update.cancelled
+            at_origin = estimate_call(
+                update,
+                origin_sequence,
+                None,
+                int(scheduled_departure.timestamp()),
+            )
+            at_destination = estimate_call(
+                update,
+                destination_sequence,
+                int(scheduled_arrival.timestamp()),
+                None,
+            )
+            cancelled = cancelled or at_origin.skipped or at_destination.skipped
+        delay = at_origin.departure_delay
+        arrival_delay = at_destination.arrival_delay
+        if arrival_delay is None:
+            arrival_delay = delay
+        platform_stop_id = at_origin.stop_id if at_origin.exact else None
+        return Departure(
+            trip_id=trip_id,
+            service_date=service_date,
+            train=trip["train"],
+            line=trip["line"],
+            color=trip["color"],
+            text_color=trip["text_color"],
+            headsign=trip["headsign"],
+            origin_sequence=origin_sequence,
+            destination_sequence=destination_sequence,
+            scheduled_departure=scheduled_departure,
+            expected_departure=scheduled_departure + timedelta(seconds=delay or 0),
+            scheduled_arrival=scheduled_arrival,
+            expected_arrival=scheduled_arrival + timedelta(seconds=arrival_delay or 0),
+            delay=delay,
+            arrival_delay=arrival_delay,
+            platform=(
+                self.timetable["platforms"].get(platform_stop_id)
+                if platform_stop_id
+                else None
+            ),
+            platform_stop_id=platform_stop_id,
+            cancelled=cancelled,
+            realtime=update is not None,
+        )

@@ -1,0 +1,84 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Adatforrás hozzáadása",
+        "description": "Válaszd ki a szolgáltatót, és add meg a tőle kapott API-kulcsot. Az útvonalakat utána, az adatforrás Útvonal hozzáadása gombjával veheted fel.",
+        "data": {
+          "provider": "Szolgáltató",
+          "api_key": "API-kulcs"
+        }
+      },
+      "reconfigure": {
+        "title": "API-kulcs módosítása",
+        "description": "Új API-kulcs: {provider}.",
+        "data": {
+          "api_key": "API-kulcs"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "A szolgáltató nem fogadta el a kulcsot. Ellenőrizd, hogy teljes egészében, szóközök nélkül másoltad-e be.",
+      "cannot_connect": "A szolgáltató nem érhető el. Próbáld újra egy perc múlva."
+    },
+    "abort": {
+      "already_configured": "Ez a szolgáltató már be van állítva.",
+      "reconfigure_successful": "A kulcs megváltozott."
+    }
+  },
+  "config_subentries": {
+    "route": {
+      "entry_type": "Útvonal",
+      "initiate_flow": {
+        "user": "Útvonal hozzáadása"
+      },
+      "step": {
+        "user": {
+          "title": "Útvonal hozzáadása",
+          "description": "Minden közvetlen vonat az indulási állomásról az érkezési állomásra, bármelyik vonalon. Az állomásnevek a menetrend szerint, például Budapest-Kelenföld.",
+          "data": {
+            "origin": "Indulási állomás",
+            "destination": "Érkezési állomás"
+          }
+        },
+        "reconfigure": {
+          "title": "Útvonal módosítása",
+          "description": "Minden közvetlen vonat az indulási állomásról az érkezési állomásra, bármelyik vonalon.",
+          "data": {
+            "origin": "Indulási állomás",
+            "destination": "Érkezési állomás"
+          }
+        }
+      },
+      "error": {
+        "station_not_found": "Nincs ilyen nevű állomás a menetrendben.",
+        "same_station": "Az indulási és az érkezési állomás ugyanaz."
+      },
+      "abort": {
+        "reconfigure_successful": "Az útvonal megváltozott."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_departure": {
+        "name": "Következő indulás"
+      },
+      "realtime_status": {
+        "name": "Valós idejű adat állapota",
+        "state": {
+          "ok": "Rendben",
+          "stale": "Elavult",
+          "error": "Hiba",
+          "waiting": "Várakozik"
+        }
+      },
+      "realtime_updated": {
+        "name": "Valós idejű adat frissítve"
+      },
+      "timetable": {
+        "name": "Menetrend kiadva"
+      }
+    }
+  }
+}
