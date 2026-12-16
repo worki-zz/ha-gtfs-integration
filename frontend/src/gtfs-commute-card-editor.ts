@@ -69,13 +69,14 @@ class GtfsCommuteCardEditor extends LitElement {
   }
 
   protected override render() {
-    if (!this.hass || !this._config || !this._ready) return nothing;
+    if (!this.hass || !this._config) return nothing;
+    if (!this._ready) return html`<div class="loading">…</div>`;
     const t = translator(this.hass);
     return html`<ha-form
       .hass=${this.hass}
       .data=${{ ...DEFAULTS, ...this._config }}
       .schema=${SCHEMA}
-      .computeLabel=${(item: SchemaItem) => t(item.name as TextKey)}
+      .computeLabel=${(item: SchemaItem) => (item.name ? t(item.name as TextKey) : "")}
       .computeHelper=${(item: SchemaItem) => {
         const key = HELPERS[item.name];
         return key ? t(key) : undefined;

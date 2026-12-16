@@ -92,5 +92,5 @@ export function translator(hass?: HomeAssistant) {
   const language = hass?.locale?.language ?? hass?.language ?? "en";
   const table: Record<Key, string> = language.startsWith("hu") ? HU : EN;
   return (key: Key, values: Record<string, string | number> = {}): string =>
-    table[key].replace(/\{(\w+)\}/g, (_match, name: string) => String(values[name] ?? ""));
+    (table[key] ?? key).replace(/\{(\w+)\}/g, (_match, name: string) => String(values[name] ?? ""));
 }
