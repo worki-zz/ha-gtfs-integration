@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Icon and logo (in the integration's `brand` folder, light and dark): the `mdi:train` icon in white on a light green (`#8bc34a`, Home Assistant's light-green) rounded square, with the name beside it in the logo.
+
 ## 0.4.0
 
 Travel state.
