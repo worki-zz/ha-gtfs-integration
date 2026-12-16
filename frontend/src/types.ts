@@ -27,16 +27,29 @@ export interface HomeAssistant {
   locale: { language: string; time_format?: string; time_zone?: string };
   config: { time_zone: string };
   language: string;
-  callService(
-    domain: string,
-    service: string,
-    data?: Record<string, unknown>,
-  ): Promise<unknown>;
+  user?: { id: string; name?: string };
+  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
+}
+
+/** One route of a card. */
+export interface RouteItem {
+  entity: string;
+  title?: string;
+  color?: string;
 }
 
 export interface CardConfig {
   type: string;
+  /** Routes of the card, first is the default. */
+  routes?: RouteItem[];
+  /** Show the route the person is travelling on. */
+  follow_location?: boolean;
+  /** Person followed; the logged-in user's person if empty. */
+  person?: string;
+  /** Background of the train the person is on. */
+  highlight_color?: string;
+  /** A single route (before 0.5). */
   entity?: string;
   title?: string;
   count?: number;

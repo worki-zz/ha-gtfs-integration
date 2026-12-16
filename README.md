@@ -84,23 +84,39 @@ station towards the arrival station as a train leaves looks the same.
 ## Card
 
 The **GTFS Commute** card is in the dashboard's card picker; nothing to add
-by hand. Pick a route's Next departure sensor; the rest is optional.
+by hand. Add one or more routes (their Next departure sensors); the rest is
+optional.
 
 ```yaml
 type: custom:gtfs-commute-card
-entity: sensor.biatorbagy_budapest_kelenfold_next_departure
-title: Biatorbágy         # default: the route device's name
+routes:                   # the first one is the default
+  - entity: sensor.biatorbagy_budapest_kelenfold_next_departure
+    title: Biatorbágy     # default: the route device's name
+    color: purple         # avatar colour; any HA colour name or CSS colour
+  - entity: sensor.budapest_deli_biatorbagy_next_departure
+follow_location: true     # show the route the person travels on
+person: person.kristof    # default: the logged-in user's person
+highlight_color: primary  # background of the train the person is on
 count: 5                  # trains shown
 hide_within: 0            # hide trains leaving within this many minutes
-past_minutes: 60          # earlier trains per tap on the icon or title
+past_minutes: 60          # earlier trains per tap on Earlier
 fast_while_visible: true  # keep fast refresh on while the card is on screen
 refresh_button: true      # top right: start or stop fast refresh
 compact: false            # only the next train
 ```
 
 Colours come from the Home Assistant theme, except the line badge, which uses
-the line's colours from the timetable. **Later** shows more trains with each
-tap; the grey reset button goes back to the default list.
+the line's colours from the timetable. In the footer **Later** shows more
+trains with each tap, **Earlier** the trains that left, and the reset button
+in the middle goes back to the default view.
+
+With several routes, tap the title for the next route, or hold it for the list.
+With `follow_location` the card shows the route of the person's **Travel**
+sensor (approaching, at the station or on a train) and the first route
+otherwise; a route chosen by hand stays until the travel state changes, the
+reset button or a reload. On a train, its row is highlighted with
+*On board · <arrival station> at <time>*. A card with `entity:` (before 0.5)
+still works as a single route.
 
 ## Actions
 

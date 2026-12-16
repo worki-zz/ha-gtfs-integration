@@ -5,7 +5,8 @@ import { defineElement } from "./define";
 import { loadDashboardElements } from "./elements";
 import { translator } from "./i18n";
 import { age, gtfsColor, selectRows, type Row } from "./model";
-import type { CardConfig, Departure, HassEntity, HomeAssistant } from "./types";
+import { cssColor, findTravel, personOf, routeColor, routeItems, travelIndex, type Travel } from "./routes";
+import type { CardConfig, Departure, HassEntity, HomeAssistant, RouteItem } from "./types";
 
 export const CARD_TYPE = "gtfs-commute-card";
 const DOMAIN = "gtfs_commute";
@@ -25,6 +26,8 @@ const LIVE_GRACE = 60 * 1000;
 const KEEP_DEPARTED_MINUTES = 60;
 // Earlier trains reach back at most this far (minutes), as the action allows.
 const MAX_PAST = 720;
+// Holding the header this long opens the route menu.
+const HOLD_MS = 500;
 
 export const DEFAULTS = {
   count: 5,
@@ -33,6 +36,8 @@ export const DEFAULTS = {
   fast_while_visible: true,
   refresh_button: true,
   compact: false,
+  follow_location: true,
+  highlight_color: "primary",
 };
 
 type Config = CardConfig & typeof DEFAULTS;
@@ -51,6 +56,19 @@ class GtfsCommuteCard extends LitElement {
 
   /** Extra trains shown below (More taps). */
   @state() private _extra = 0;
+
+  /** The route shown (index in the card's routes). */
+  @state() private _index = 0;
+
+  /** The route was chosen by hand (until the travel state changes). */
+  @state() private _manual = false;
+
+  @state() private _menuOpen = false;
+
+  private _travel?: Travel;
+  private _travelSignature = "";
+  private _holdTimer?: number;
+  private _held = false;
 
   /** Trains shown as still to leave since the card was opened. */
   private _seen = new Set<string>();
@@ -72,13 +90,56 @@ class GtfsCommuteCard extends LitElement {
     const entity = Object.values(hass.entities).find(
       (entry) => entry?.platform === DOMAIN && entry.translation_key === "next_departure",
     );
-    return { type: `custom:${CARD_TYPE}`, entity: entity?.entity_id };
+    return {
+      type: `custom:${CARD_TYPE}`,
+      routes: entity ? [{ entity: entity.entity_id }] : [],
+    };
   }
 
   public setConfig(config: CardConfig): void {
     if (!config) throw new Error("Invalid configuration");
     this._config = { ...DEFAULTS, ...config };
     this._fetchedFor = "";
+    this._travelSignature = "";
+    if (this._index >= this._items().length) this._show(0);
+  }
+
+  private _items(): RouteItem[] {
+    return this._config ? routeItems(this._config) : [];
+  }
+
+  private _entity(): string | undefined {
+    return this._items()[this._index]?.entity;
+  }
+
+  /** Show another route; the list starts again from its default. */
+  private _show(index: number): void {
+    if (index === this._index) return;
+    this._index = index;
+    this._fetched = undefined;
+    this._fetchedFor = "";
+    this._seen.clear();
+    this._extra = 0;
+    this._pastSteps = 0;
+    if (this._visible && this._config?.fast_while_visible) this._keepFast();
+  }
+
+  /** Follow the person's travel state, unless a route was chosen by hand. */
+  private _followTravel(): void {
+    if (!this.hass || !this._config) return;
+    const items = this._items();
+    if (!this._config.follow_location || items.length === 0) {
+      this._travel = undefined;
+      return;
+    }
+    const travel = findTravel(this.hass, personOf(this.hass, this._config));
+    this._travel = travel;
+    const signature = travel ? `${travel.state}|${travel.origin}|${travel.destination}` : "";
+    if (signature === this._travelSignature) return;
+    this._travelSignature = signature;
+    this._manual = false;
+    const index = travelIndex(this.hass, items, travel);
+    this._show(index >= 0 ? index : 0);
   }
 
   public getCardSize(): number {
@@ -128,11 +189,12 @@ class GtfsCommuteCard extends LitElement {
   }
 
   private _keepFast(): void {
-    if (!this.hass || !this._config?.entity) return;
+    const entity = this._entity();
+    if (!this.hass || !entity) return;
     if (!this._route()) return;
     void this.hass
       .callService(DOMAIN, "fast_refresh", {
-        entity_id: this._config.entity,
+        entity_id: entity,
         duration: VISIBLE_FAST_MINUTES,
         extend: true,
       })
@@ -140,13 +202,20 @@ class GtfsCommuteCard extends LitElement {
   }
 
   private _route(): HassEntity | undefined {
-    const entity = this._config?.entity;
+    const entity = this._entity();
     const stateObj = entity ? this.hass?.states[entity] : undefined;
     return stateObj && Array.isArray(stateObj.attributes.departures) ? stateObj : undefined;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has("hass") || changed.has("_config") || changed.has("_now") || changed.has("_pastSteps")) {
+    if (changed.has("hass") || changed.has("_config")) this._followTravel();
+    if (
+      changed.has("hass") ||
+      changed.has("_config") ||
+      changed.has("_now") ||
+      changed.has("_pastSteps") ||
+      changed.has("_index")
+    ) {
       this._maybeFetch();
     }
   }
@@ -182,7 +251,11 @@ class GtfsCommuteCard extends LitElement {
   }
 
   private _title(route: HassEntity): string {
-    if (this._config?.title) return this._config.title;
+    return this._titleOf(this._items()[this._index], route);
+  }
+
+  private _titleOf(item: RouteItem | undefined, route: HassEntity): string {
+    if (item?.title) return item.title;
     const entry = this.hass?.entities[route.entity_id];
     const device = entry?.device_id ? this.hass?.devices[entry.device_id] : undefined;
     return (
@@ -210,8 +283,9 @@ class GtfsCommuteCard extends LitElement {
   }
 
   private _startFast(): void {
-    if (!this.hass || !this._config?.entity) return;
-    void this.hass.callService(DOMAIN, "fast_refresh", { entity_id: this._config.entity });
+    const entity = this._entity();
+    if (!this.hass || !entity) return;
+    void this.hass.callService(DOMAIN, "fast_refresh", { entity_id: entity });
   }
 
   /**
@@ -233,9 +307,58 @@ class GtfsCommuteCard extends LitElement {
   private _headingKey = (event: KeyboardEvent): void => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      this._earlier();
+      this._nextRoute();
+    } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      event.preventDefault();
+      this._openMenu();
     }
   };
+
+  private _holdStart = (): void => {
+    this._held = false;
+    window.clearTimeout(this._holdTimer);
+    this._holdTimer = window.setTimeout(() => {
+      this._held = true;
+      this._openMenu();
+    }, HOLD_MS);
+  };
+
+  private _holdEnd = (): void => {
+    window.clearTimeout(this._holdTimer);
+  };
+
+  private _headingClick = (): void => {
+    if (this._held) {
+      this._held = false;
+      return;
+    }
+    this._nextRoute();
+  };
+
+  private _contextMenu = (event: Event): void => {
+    event.preventDefault();
+    window.clearTimeout(this._holdTimer);
+    this._held = true;
+    this._openMenu();
+  };
+
+  private _nextRoute(): void {
+    const count = this._items().length;
+    if (count < 2) return;
+    this._manual = true;
+    this._show((this._index + 1) % count);
+  }
+
+  private _openMenu(): void {
+    if (this._items().length < 2) return;
+    this._menuOpen = true;
+  }
+
+  private _choose(index: number): void {
+    this._menuOpen = false;
+    this._manual = true;
+    this._show(index);
+  }
 
   private _earlier = (): void => {
     if (this._config && this._config.past_minutes > 0 && this._pastMinutes() < MAX_PAST) {
@@ -250,12 +373,17 @@ class GtfsCommuteCard extends LitElement {
   private _less = (): void => {
     this._pastSteps = 0;
     this._extra = 0;
+    if (this._manual) {
+      this._manual = false;
+      const index = this.hass ? travelIndex(this.hass, this._items(), this._travel) : -1;
+      this._show(index >= 0 ? index : 0);
+    }
   };
 
   private _moreInfo(): void {
     this.dispatchEvent(
       new CustomEvent("hass-more-info", {
-        detail: { entityId: this._config?.entity },
+        detail: { entityId: this._entity() },
         bubbles: true,
         composed: true,
       }),
@@ -265,7 +393,7 @@ class GtfsCommuteCard extends LitElement {
   protected override render(): TemplateResult | typeof nothing {
     if (!this._config || !this.hass) return nothing;
     const t = translator(this.hass);
-    const entity = this._config.entity;
+    const entity = this._entity();
     if (!entity) return this._message(t("no_entity"));
     const route = this._route();
     if (!route) return this._message(t("not_a_route", { entity }));
@@ -273,13 +401,16 @@ class GtfsCommuteCard extends LitElement {
     const attributes = route.attributes;
     const departures = this._fetched ?? (attributes.departures as Departure[]);
     const compact = this._config.compact;
+    const onBoard = this._onBoardKey(route);
+    const keep = new Set(this._seen);
+    if (onBoard) keep.add(onBoard);
     const selection = selectRows(
       departures,
       this._now,
       compact ? 1 : this._config.count + this._extra,
       this._config.hide_within,
       compact ? 0 : this._pastMinutes(),
-      compact ? undefined : this._seen,
+      compact ? undefined : keep,
     );
     for (const row of selection.upcoming) this._seen.add(row.key);
     const problem = attributes.problem as string | undefined;
@@ -313,19 +444,31 @@ class GtfsCommuteCard extends LitElement {
         ? t(`not_updated_${updated.unit}`, { n: updated.n })
         : t(`updated_${updated.unit}`, { n: updated.n });
     const rows = [...selection.past, ...selection.upcoming];
+    const items = this._items();
+    const color = routeColor(items, this._index);
+    const highlight = cssColor(this._config.highlight_color);
+    const changed = this._pastSteps > 0 || this._extra > 0 || this._manual;
 
     return html`
-      <ha-card class=${stale ? "not-live" : ""}>
+      <ha-card class=${stale ? "not-live" : ""} style="--gtfs-commute-highlight:${highlight}">
         <div class="header">
           <div
-            class="heading"
+            class="heading ${items.length > 1 ? "switchable" : ""}"
             role="button"
             tabindex="0"
             aria-label=${this._title(route)}
-            @click=${this._earlier}
+            aria-haspopup=${items.length > 1 ? "menu" : "false"}
+            @click=${this._headingClick}
+            @pointerdown=${this._holdStart}
+            @pointerup=${this._holdEnd}
+            @pointerleave=${this._holdEnd}
+            @pointercancel=${this._holdEnd}
+            @contextmenu=${this._contextMenu}
             @keydown=${this._headingKey}
           >
-            <div class="avatar"><ha-icon icon="mdi:train"></ha-icon></div>
+            <div class="avatar" style=${color ? `--gtfs-commute-route:${color}` : ""}>
+              <ha-icon icon="mdi:train"></ha-icon>
+            </div>
             <div class="heading-text">
               <div class="title">${this._title(route)}</div>
               ${stale ? html`<div class="subtitle stale">${updatedText}</div>` : nothing}
@@ -336,31 +479,90 @@ class GtfsCommuteCard extends LitElement {
                 <ha-icon icon="mdi:sync"></ha-icon>
               </div>`
             : this._config.refresh_button
-            ? html`<ha-icon-button
-                class="refresh"
-                .label=${t("fast_off")}
-                @click=${this._startFast}
-              >
-                ${stale
-                  ? html`<span class="alert">!</span>`
-                  : html`<ha-icon icon="mdi:refresh"></ha-icon>`}
-              </ha-icon-button>`
-            : nothing}
+              ? html`<ha-icon-button class="refresh" .label=${t("fast_off")} @click=${this._startFast}>
+                  ${stale ? html`<span class="alert">!</span>` : html`<ha-icon icon="mdi:refresh"></ha-icon>`}
+                </ha-icon-button>`
+              : nothing}
         </div>
+        ${this._menuOpen ? this._renderMenu(items) : nothing}
         ${problemText ? html`<div class="problem">${problemText}</div>` : nothing}
-        ${rows.map((row) => this._renderRow(row))}
+        ${rows.map((row) => this._renderRow(row, row.key === onBoard ? route : undefined))}
         ${!problemText && !selection.upcoming.length
           ? html`<div class="empty">${t("no_trains")}</div>`
           : nothing}
         <div class="footer">
-          <ha-button appearance="plain" @click=${this._more}>${t("more")}</ha-button>
-          ${this._pastSteps || this._extra
+          <div class="footer-start">
+            <ha-button appearance="plain" @click=${this._more}>${t("more")}</ha-button>
+          </div>
+          ${changed
             ? html`<ha-icon-button class="reset" .label=${t("less")} @click=${this._less}>
                 <ha-icon icon="mdi:restore"></ha-icon>
               </ha-icon-button>`
-            : nothing}
+            : html`<span></span>`}
+          <div class="footer-end">
+            ${this._config.past_minutes > 0
+              ? html`<ha-button
+                  appearance="plain"
+                  .disabled=${this._pastMinutes() >= MAX_PAST}
+                  @click=${this._earlier}
+                  >${t("earlier")}</ha-button
+                >`
+              : nothing}
+          </div>
         </div>
       </ha-card>
+    `;
+  }
+
+  /** Key of the train the person is on, when it is a train of ``route``. */
+  private _onBoardKey(route: HassEntity): string | undefined {
+    const travel = this._travel;
+    if (travel?.state !== "on_train" || !travel.trainKey) return undefined;
+    const attributes = route.attributes;
+    if (attributes.origin !== travel.origin || attributes.destination !== travel.destination) {
+      return undefined;
+    }
+    return travel.trainKey;
+  }
+
+  private _renderMenu(items: RouteItem[]): TemplateResult {
+    return html`
+      <div class="scrim" @click=${() => (this._menuOpen = false)}></div>
+      <div class="menu" role="menu">
+        ${items.map((item, index) => {
+          const stateObj = this.hass?.states[item.entity];
+          const color = routeColor(items, index);
+          return html`<div
+            class="menu-item ${index === this._index ? "selected" : ""}"
+            role="menuitemradio"
+            aria-checked=${index === this._index ? "true" : "false"}
+            tabindex="0"
+            @click=${() => this._choose(index)}
+            @keydown=${(event: KeyboardEvent) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                this._choose(index);
+              } else if (event.key === "Escape") {
+                this._menuOpen = false;
+              }
+            }}
+          >
+            <ha-ripple></ha-ripple>
+            <div class="avatar small" style=${color ? `--gtfs-commute-route:${color}` : ""}>
+              <ha-icon icon="mdi:train"></ha-icon>
+            </div>
+            <div class="menu-text">
+              <div class="title">${stateObj ? this._titleOf(item, stateObj) : item.entity}</div>
+              ${stateObj
+                ? html`<div class="note">
+                    ${String(stateObj.attributes.origin ?? "")} →
+                    ${String(stateObj.attributes.destination ?? "")}
+                  </div>`
+                : nothing}
+            </div>
+          </div>`;
+        })}
+      </div>
     `;
   }
 
@@ -413,21 +615,28 @@ class GtfsCommuteCard extends LitElement {
         : nothing}`;
   }
 
-  private _renderRow(row: Row): TemplateResult {
+  private _renderRow(row: Row, onBoardRoute?: HassEntity): TemplateResult {
     const t = translator(this.hass);
     const departure = row.departure;
     const notes: string[] = [];
-    if (row.departed) {
+    if (onBoardRoute) {
+      // The person's own train: not grey, with where they get off.
+      row = { ...row, departed: false };
+      notes.push(
+        t("on_board", {
+          destination: String(onBoardRoute.attributes.destination ?? ""),
+          time: this._formatTime(new Date(departure.expected_arrival)),
+        }),
+      );
+    } else if (row.departed) {
       notes.push(t("departed"));
     }
     if (departure.platform_changed && !departure.cancelled && !row.departed) {
       notes.push(t("platform_changed"));
     }
     return html`
-      <div class="row ${row.departed ? "is-departed" : ""}">
-        <div>
-          ${this._renderTime(row)}
-        </div>
+      <div class="row ${row.departed ? "is-departed" : ""} ${onBoardRoute ? "on-board" : ""}">
+        <div>${this._renderTime(row)}</div>
         ${this._badge(row)}
         <div class="text">
           <div class="headsign">${departure.headsign}</div>
@@ -458,9 +667,7 @@ class GtfsCommuteCard extends LitElement {
     return html`
       <ha-card class="compact-card ${stale ? "not-live" : ""}" @click=${this._moreInfo}>
         <div class="row compact">
-          <div>
-            ${this._renderTime(row)}
-          </div>
+          <div>${this._renderTime(row)}</div>
           ${this._badge(row)}
           <div class="text">
             <div class="headsign title">${departure.headsign}</div>
@@ -477,6 +684,7 @@ class GtfsCommuteCard extends LitElement {
       display: block;
     }
     ha-card {
+      position: relative;
       overflow: hidden;
       --gtfs-commute-divider: color-mix(in srgb, var(--divider-color) 45%, transparent);
     }
@@ -488,6 +696,9 @@ class GtfsCommuteCard extends LitElement {
     }
     .heading {
       position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
       flex: 1;
       min-width: 0;
       display: flex;
@@ -512,8 +723,13 @@ class GtfsCommuteCard extends LitElement {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12);
-      color: var(--primary-color);
+      --gtfs-commute-route: var(--primary-color);
+      background: color-mix(in srgb, var(--gtfs-commute-route) 20%, transparent);
+      color: var(--gtfs-commute-route);
+    }
+    .avatar.small {
+      width: 32px;
+      height: 32px;
     }
     .heading-text {
       min-width: 0;
@@ -747,13 +963,68 @@ class GtfsCommuteCard extends LitElement {
       margin-top: 12px;
     }
     .footer {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
       align-items: center;
       padding: 4px 8px;
       min-height: 48px;
       box-sizing: border-box;
       border-top: 1px solid var(--gtfs-commute-divider);
+    }
+    .footer-start {
+      justify-self: start;
+    }
+    .footer-end {
+      justify-self: end;
+    }
+    .reset {
+      color: var(--primary-color);
+    }
+    /* The person's own train. */
+    .row.on-board {
+      background: color-mix(in srgb, var(--gtfs-commute-highlight) 12%, transparent);
+      box-shadow: inset 3px 0 0 var(--gtfs-commute-highlight);
+    }
+    .row.on-board .note {
+      color: var(--primary-text-color);
+      white-space: normal;
+    }
+    /* Route menu (hold the header). */
+    .scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+    .menu {
+      position: absolute;
+      top: 56px;
+      left: 8px;
+      right: 8px;
+      z-index: 2;
+      padding: 4px 0;
+      border-radius: 12px;
+      background: var(--card-background-color, var(--ha-card-background, #fff));
+      box-shadow: var(--ha-card-box-shadow, 0 4px 16px rgba(0, 0, 0, 0.25));
+      border: 1px solid var(--gtfs-commute-divider);
+    }
+    .menu-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      cursor: pointer;
+      outline: none;
+    }
+    .menu-item:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -2px;
+    }
+    .menu-item.selected {
+      background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.08);
+    }
+    .menu-text {
+      min-width: 0;
     }
   `;
 }

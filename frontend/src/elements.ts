@@ -23,7 +23,9 @@ async function cardHelpers() {
     try {
       await customElements.whenDefined("partial-panel-resolver");
       const resolver = document.createElement("partial-panel-resolver") as PanelResolver;
-      resolver.hass = { panels: [{ url_path: "tmp", component_name: "lovelace" }] };
+      resolver.hass = {
+        panels: [{ url_path: "tmp", component_name: "lovelace" }],
+      };
       resolver._updateRoutes();
       await resolver.routerOptions.routes.tmp.load();
     } catch {
@@ -55,12 +57,24 @@ export function loadDashboardElements(): Promise<void> {
   return cardElements;
 }
 
-/** Load the form elements of the card editor. */
+async function entitiesCard(): Promise<ConfigurableCard | undefined> {
+  const helpers = await cardHelpers();
+  if (!helpers) return undefined;
+  helpers.createCardElement({ type: "entities", entities: [] });
+  await customElements.whenDefined("hui-entities-card");
+  return customElements.get("hui-entities-card") as unknown as ConfigurableCard;
+}
+
+/**
+ * Load the form elements of the card editor: the tile card editor's ha-form,
+ * and the entities card editor's sortable entity list (ha-sortable).
+ */
 export function loadEditorElements(): Promise<void> {
-  editorElements ??= tileCard()
-    .then(async (card) => {
-      await card?.getConfigElement?.();
-    })
+  editorElements ??= Promise.all([
+    tileCard().then((card) => card?.getConfigElement?.()),
+    entitiesCard().then((card) => card?.getConfigElement?.()),
+  ])
+    .then(() => undefined)
     .catch(() => undefined);
   return editorElements;
 }
