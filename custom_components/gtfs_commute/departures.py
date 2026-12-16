@@ -42,6 +42,8 @@ class Departure:
     cancelled: bool
     realtime: bool
     platform_changed: bool = False
+    # The platform it leaves from on (almost) every day, if known.
+    usual_platform: str | None = None
 
     def as_attribute(self) -> dict[str, Any]:
         """Return the departure as a state attribute entry."""
@@ -59,6 +61,7 @@ class Departure:
             "headsign": self.headsign,
             "platform": self.platform,
             "platform_changed": self.platform_changed,
+            "usual_platform": self.usual_platform,
             "cancelled": self.cancelled,
             "realtime": self.realtime,
             "trip_id": self.trip_id,

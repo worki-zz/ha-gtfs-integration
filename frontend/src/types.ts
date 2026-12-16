@@ -75,6 +75,7 @@ export interface Departure {
   headsign: string;
   platform: string | null;
   platform_changed?: boolean;
+  usual_platform?: string | null;
   cancelled: boolean;
   realtime: boolean;
   trip_id: string;
