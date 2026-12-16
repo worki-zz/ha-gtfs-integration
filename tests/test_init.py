@@ -19,6 +19,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.gtfs_commute.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.gtfs_commute.history import stats_key, train_id
 from custom_components.gtfs_commute.providers import MAV
 
 from .conftest import FEED_TIME, LAST_MODIFIED, STATIC_ZIP, TRIP_UPDATES
@@ -241,3 +242,29 @@ async def test_history_and_average_delay(
     assert average is not None
     assert average[1] >= 2
     assert state.attributes["average_delay"] == average[0]
+
+
+async def test_platform_other_than_usual_is_changed(
+    hass: HomeAssistant, feed_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    await _setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+    route, departure = next(
+        (route, departure)
+        for route in coordinator.routes
+        for departure in coordinator.departures[route.subentry_id]
+        if departure.platform
+    )
+    assert not departure.platform_changed
+    other = "99"
+    coordinator.platform_stats[
+        stats_key(route.origin, train_id(departure, coordinator.index.tz))
+    ] = {f"202612{day:02d}": other for day in range(1, 11)}
+    coordinator.async_refresh_departures()
+    departure = next(
+        d
+        for d in coordinator.departures[route.subentry_id]
+        if d.trip_id == departure.trip_id
+    )
+    assert departure.usual_platform == other
+    assert departure.platform_changed

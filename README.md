@@ -40,7 +40,7 @@ default, set per route):
 | `delay`, `arrival_delay` | Minutes; `null` without realtime data |
 | `train`, `line`, `color`, `text_color`, `headsign` | For example `4425 személyvonat`, `S12`, `00A0E3`, `FFFFFF`, `Budapest-Déli` |
 | `platform` | When the provider has assigned it |
-| `platform_changed` | The platform differs from the one first given |
+| `platform_changed` | The platform differs from the one first given, or from the usual one |
 | `usual_platform` | The platform this train (same number, same station) left from on at least 90% of the last 30 days, with at least 3 days known |
 | `cancelled`, `realtime` | |
 | `trip_id`, `service_date` | Identify the train |
