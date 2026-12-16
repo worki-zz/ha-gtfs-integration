@@ -16,6 +16,7 @@ const EN = {
   towards: "towards {headsign}",
   more: "Later",
   earlier: "Earlier",
+  next_route: "Next route",
   on_board: "On board · {destination} at {time}",
   less: "Back to the default view",
   fast_on: "Fast refresh is on. Tap to stop it.",
@@ -32,7 +33,7 @@ const EN = {
   // Editor
   routes: "Routes",
   help_routes:
-    "The first route is shown by default. Tap the card's title for the next one, hold it for the list.",
+    "The first route is shown by default. Tap the card's icon for the next one, its title for the list.",
   add_route: "Add route",
   edit_route: "Title and colour",
   remove_route: "Remove",
@@ -76,6 +77,7 @@ const HU: Record<Key, string> = {
   towards: "{headsign} felé",
   more: "Később",
   earlier: "Korábban",
+  next_route: "Következő útvonal",
   on_board: "Vonaton · {destination} {time}",
   less: "Vissza az alap nézetre",
   fast_on: "Sűrű frissítés be. Koppints a leállításhoz.",
@@ -91,7 +93,7 @@ const HU: Record<Key, string> = {
   problem_no_direct_trains: "Nincs közvetlen vonat a két állomás között.",
   routes: "Útvonalak",
   help_routes:
-    "Alapból az első útvonal látszik. A kártya címére koppintva jön a következő, nyomva tartva a lista.",
+    "Alapból az első útvonal látszik. A kártya ikonjára koppintva jön a következő, a címére koppintva a lista.",
   add_route: "Útvonal hozzáadása",
   edit_route: "Cím és szín",
   remove_route: "Eltávolítás",

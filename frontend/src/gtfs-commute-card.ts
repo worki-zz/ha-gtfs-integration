@@ -26,8 +26,6 @@ const LIVE_GRACE = 60 * 1000;
 const KEEP_DEPARTED_MINUTES = 60;
 // Earlier trains reach back at most this far (minutes), as the action allows.
 const MAX_PAST = 720;
-// Holding the header this long opens the route menu.
-const HOLD_MS = 500;
 
 export const DEFAULTS = {
   count: 5,
@@ -67,8 +65,6 @@ class GtfsCommuteCard extends LitElement {
 
   private _travel?: Travel;
   private _travelSignature = "";
-  private _holdTimer?: number;
-  private _held = false;
 
   /** Trains shown as still to leave since the card was opened. */
   private _seen = new Set<string>();
@@ -307,39 +303,22 @@ class GtfsCommuteCard extends LitElement {
   private _headingKey = (event: KeyboardEvent): void => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      this._nextRoute();
-    } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
-      event.preventDefault();
-      this._openMenu();
+      this._toggleMenu();
     }
   };
 
-  private _holdStart = (): void => {
-    this._held = false;
-    window.clearTimeout(this._holdTimer);
-    this._holdTimer = window.setTimeout(() => {
-      this._held = true;
-      this._openMenu();
-    }, HOLD_MS);
-  };
-
-  private _holdEnd = (): void => {
-    window.clearTimeout(this._holdTimer);
-  };
-
-  private _headingClick = (): void => {
-    if (this._held) {
-      this._held = false;
-      return;
-    }
+  private _avatarClick = (event: Event): void => {
+    // The avatar switches to the next route; the rest of the header opens the list.
+    event.stopPropagation();
     this._nextRoute();
   };
 
-  private _contextMenu = (event: Event): void => {
-    event.preventDefault();
-    window.clearTimeout(this._holdTimer);
-    this._held = true;
-    this._openMenu();
+  private _avatarKey = (event: KeyboardEvent): void => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      this._nextRoute();
+    }
   };
 
   private _nextRoute(): void {
@@ -349,9 +328,9 @@ class GtfsCommuteCard extends LitElement {
     this._show((this._index + 1) % count);
   }
 
-  private _openMenu(): void {
+  private _toggleMenu(): void {
     if (this._items().length < 2) return;
-    this._menuOpen = true;
+    this._menuOpen = !this._menuOpen;
   }
 
   private _choose(index: number): void {
@@ -458,19 +437,30 @@ class GtfsCommuteCard extends LitElement {
             tabindex="0"
             aria-label=${this._title(route)}
             aria-haspopup=${items.length > 1 ? "menu" : "false"}
-            @click=${this._headingClick}
-            @pointerdown=${this._holdStart}
-            @pointerup=${this._holdEnd}
-            @pointerleave=${this._holdEnd}
-            @pointercancel=${this._holdEnd}
-            @contextmenu=${this._contextMenu}
+            aria-expanded=${this._menuOpen ? "true" : "false"}
+            @click=${() => this._toggleMenu()}
             @keydown=${this._headingKey}
           >
-            <div class="avatar" style=${color ? `--gtfs-commute-route:${color}` : ""}>
+            <div
+              class="avatar ${items.length > 1 ? "next" : ""}"
+              style=${color ? `--gtfs-commute-route:${color}` : ""}
+              role=${items.length > 1 ? "button" : "img"}
+              tabindex=${items.length > 1 ? "0" : "-1"}
+              aria-label=${t("next_route")}
+              @click=${this._avatarClick}
+              @keydown=${this._avatarKey}
+            >
               <ha-icon icon="mdi:train"></ha-icon>
             </div>
             <div class="heading-text">
-              <div class="title">${this._title(route)}</div>
+              <div class="title">
+                ${this._title(route)}${items.length > 1
+                  ? html`<ha-icon
+                      class="chevron"
+                      icon=${this._menuOpen ? "mdi:menu-up" : "mdi:menu-down"}
+                    ></ha-icon>`
+                  : nothing}
+              </div>
               ${stale ? html`<div class="subtitle stale">${updatedText}</div>` : nothing}
             </div>
           </div>
@@ -726,6 +716,19 @@ class GtfsCommuteCard extends LitElement {
       --gtfs-commute-route: var(--primary-color);
       background: color-mix(in srgb, var(--gtfs-commute-route) 20%, transparent);
       color: var(--gtfs-commute-route);
+    }
+    .avatar.next {
+      cursor: pointer;
+      outline: none;
+    }
+    .avatar.next:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+    .chevron {
+      --mdc-icon-size: 20px;
+      color: var(--secondary-text-color);
+      vertical-align: middle;
+      margin-left: 2px;
     }
     .avatar.small {
       width: 32px;

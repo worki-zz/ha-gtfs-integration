@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+### Changed
+
+- Card: a tap on the icon switches to the next route; a tap on the title opens the route list (with a dropdown arrow). No more holding the header.
+
 ## 0.5.0
 
 Location-dependent card.
