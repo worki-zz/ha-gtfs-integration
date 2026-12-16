@@ -44,7 +44,6 @@ export interface CardConfig {
   past_minutes?: number;
   fast_while_visible?: boolean;
   refresh_button?: boolean;
-  show_arrival?: boolean;
   compact?: boolean;
 }
 

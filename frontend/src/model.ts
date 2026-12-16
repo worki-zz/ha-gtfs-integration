@@ -10,7 +10,6 @@ export interface Row {
   /** Time shown: expected, or scheduled for a cancelled train. */
   time: Date;
   scheduled: Date;
-  arrival: Date;
   departed: boolean;
   late: boolean;
   /** Minutes since the train left (departed rows only). */
@@ -31,7 +30,6 @@ export function toRow(departure: Departure, now: number): Row {
     departure,
     time,
     scheduled,
-    arrival: new Date(departure.expected_arrival),
     departed,
     late: !departure.cancelled && (departure.delay ?? 0) > 0,
     leftMinutes: Math.max(0, Math.floor((now - time.getTime()) / 60000)),
