@@ -110,7 +110,7 @@ the line's colours from the timetable. In the footer **Later** shows more
 trains with each tap, **Earlier** the trains that left, and the reset button
 in the middle goes back to the default view.
 
-With several routes, tap the title for the next route, or hold it for the list.
+With several routes, tap the icon for the next route, or the title for the list.
 With `follow_location` the card shows the route of the person's **Travel**
 sensor (approaching, at the station or on a train) and the first route
 otherwise; a route chosen by hand stays until the travel state changes, the
