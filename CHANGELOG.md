@@ -13,6 +13,7 @@ Train details.
 ### Changed
 
 - Card header: *Average +N min* in plain text under the title, as part of the route menu button, which now has a hover background. The route menu shows only the titles.
+- Card: during fast refresh the top right shows a quiet pulsing green dot instead of the spinning sync icon.
 - The average delay weighs the latest trains most (a train that left counts half as much every 15 minutes).
 - Choosing the route the location already shows is not a manual choice.
 - **Later** and **Earlier** reach 24 hours ahead and back, then the button goes.

@@ -495,7 +495,7 @@ class GtfsCommuteCard extends LitElement {
           </div>
           ${fast
             ? html`<div class="live" role="img" aria-label=${t("fast_on")}>
-                <ha-icon icon="mdi:sync"></ha-icon>
+                <span class="pulse"></span>
               </div>`
             : this._config.refresh_button
               ? html`<ha-icon-button class="refresh" .label=${t("fast_off")} @click=${this._startFast}>
@@ -807,13 +807,34 @@ class GtfsCommuteCard extends LitElement {
       justify-content: center;
       color: var(--success-color);
     }
-    .live ha-icon {
-      display: flex;
-      animation: spin 1.6s linear infinite;
+    .pulse {
+      position: relative;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: currentColor;
     }
-    @keyframes spin {
+    .pulse::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 2s ease-out infinite;
+    }
+    @keyframes pulse {
+      from {
+        transform: scale(1);
+        opacity: 0.5;
+      }
       to {
-        transform: rotate(360deg);
+        transform: scale(2.6);
+        opacity: 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse::after {
+        animation: none;
       }
     }
     .alert {
