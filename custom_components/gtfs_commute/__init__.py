@@ -1,0 +1,95 @@
+"""GTFS Commute: the trains of your routes, with realtime delays and platforms."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import (
+    async_track_time_change,
+    async_track_time_interval,
+)
+from homeassistant.helpers.storage import Store
+
+from .client import FeedClient, Pacer
+from .const import (
+    CONF_API_KEY,
+    CONF_PROVIDER,
+    DATA_FOLDER,
+    DOMAIN,
+    STATIC_CHECK_TIME,
+    STORAGE_VERSION,
+)
+from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
+from .providers import PROVIDERS
+
+PLATFORMS = [Platform.SENSOR]
+
+# The departures are recomputed this often, so a departed train leaves the
+# list without waiting for the next realtime refresh.
+TICK = timedelta(seconds=30)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) -> bool:
+    """Set up a feed."""
+    provider = PROVIDERS[entry.data[CONF_PROVIDER]]
+    api_key: str = entry.data[CONF_API_KEY]
+    pacers: dict[str, Pacer] = hass.data.setdefault(DOMAIN, {})
+    pacer = pacers.setdefault(f"{provider.key}:{api_key}", Pacer())
+    client = FeedClient(async_get_clientsession(hass), provider, api_key, pacer)
+    coordinator = GtfsCommuteCoordinator(hass, entry, client)
+    await coordinator.async_load()
+    entry.runtime_data = coordinator
+
+    await coordinator.async_config_entry_first_refresh()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    entry.async_create_background_task(
+        hass, coordinator.async_ensure_timetable(), f"{entry.entry_id} timetable"
+    )
+
+    @callback
+    def _nightly(_now: datetime) -> None:
+        entry.async_create_background_task(
+            hass, coordinator.async_check_static(), f"{entry.entry_id} static check"
+        )
+
+    @callback
+    def _tick(_now: datetime) -> None:
+        coordinator.async_refresh_departures()
+
+    hour, minute, second = STATIC_CHECK_TIME
+    entry.async_on_unload(
+        async_track_time_change(hass, _nightly, hour=hour, minute=minute, second=second)
+    )
+    entry.async_on_unload(async_track_time_interval(hass, _tick, TICK))
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) -> None:
+    """Reload after a route was added, changed or removed."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(
+    hass: HomeAssistant, entry: GtfsCommuteConfigEntry
+) -> bool:
+    """Unload a feed."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(
+    hass: HomeAssistant, entry: GtfsCommuteConfigEntry
+) -> None:
+    """Remove the stored timetable and ZIP of a deleted feed."""
+    store: Store[dict[str, Any]] = Store(
+        hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
+    )
+    await store.async_remove()
+    zip_path = Path(hass.config.path(DATA_FOLDER, f"{entry.entry_id}.zip"))
+    await hass.async_add_executor_job(zip_path.unlink, True)

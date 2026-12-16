@@ -1,0 +1,145 @@
+"""Config flow: feed and routes."""
+
+from __future__ import annotations
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import SOURCE_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.gtfs_commute.const import DOMAIN
+from custom_components.gtfs_commute.providers import MAV
+
+from .conftest import FEED_TIME
+
+
+async def test_add_feed(hass: HomeAssistant, feed_mock: AiohttpClientMocker) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"provider": "mav", "api_key": " key_abc "}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "MÁV"
+    assert result["data"] == {"provider": "mav", "api_key": "key_abc"}
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        ({"text": "<html>Access was denied</html>"}, "invalid_auth"),
+        ({"status": 401}, "invalid_auth"),
+        ({"status": 502}, "cannot_connect"),
+    ],
+)
+async def test_add_feed_errors(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    answer: dict[str, object],
+    error: str,
+) -> None:
+    aioclient_mock.get(MAV.last_modified_url, **answer)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"provider": "mav", "api_key": "bad"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}
+
+
+async def test_one_entry_per_provider(
+    hass: HomeAssistant, feed_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"provider": "mav", "api_key": "x"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_change_key(
+    hass: HomeAssistant, feed_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"api_key": "key_new"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["api_key"] == "key_new"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_add_route_checks_station_names(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    freezer.move_to(FEED_TIME)
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"origin": "Kelenföld", "destination": "biatorbágy"}
+    )
+    assert result["errors"] == {"origin": "station_not_found"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"origin": "Biatorbágy", "destination": "biatorbágy"}
+    )
+    assert result["errors"] == {"base": "same_station"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"origin": "budapest-déli", "destination": "Biatorbágy"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    # The name is stored as the timetable writes it.
+    assert result["data"] == {"origin": "Budapest-Déli", "destination": "Biatorbágy"}
+    assert result["title"] == "Budapest-Déli → Biatorbágy"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_add_route_before_timetable(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"origin": "Somewhere", "destination": "Elsewhere"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_change_route(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+    config_entry.add_to_hass(hass)
+    subentry = next(iter(config_entry.subentries.values()))
+    result = await config_entry.start_subentry_reconfigure_flow(
+        hass, subentry.subentry_id
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"origin": "Biatorbágy", "destination": "Budapest-Déli"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    changed = config_entry.subentries[subentry.subentry_id]
+    assert changed.title == "Biatorbágy → Budapest-Déli"

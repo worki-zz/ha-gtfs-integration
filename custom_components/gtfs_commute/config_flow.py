@@ -1,0 +1,211 @@
+"""Config flow: a feed (provider and key) and its routes as subentries."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    SubentryFlowResult,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+import probatio as vol
+
+from .client import FeedAuthError, FeedClient, FeedHttpError, Pacer
+from .const import (
+    CONF_API_KEY,
+    CONF_DESTINATION,
+    CONF_ORIGIN,
+    CONF_PROVIDER,
+    DOMAIN,
+    SUBENTRY_ROUTE,
+)
+from .providers import PROVIDERS, Provider
+from .static import normalize_name
+
+
+async def _validate_key(
+    hass: HomeAssistant, provider: Provider, api_key: str
+) -> str | None:
+    """Try the key with the provider's smallest file; return an error key."""
+    url = provider.last_modified_url or provider.trip_updates_url
+    pacers: dict[str, Pacer] = hass.data.setdefault(DOMAIN, {})
+    pacer = pacers.setdefault(f"{provider.key}:{api_key}", Pacer())
+    client = FeedClient(async_get_clientsession(hass), provider, api_key, pacer)
+    try:
+        await client.fetch(url)
+    except FeedAuthError:
+        return "invalid_auth"
+    except FeedHttpError:
+        return "cannot_connect"
+    return None
+
+
+def _key_schema(provider: str | None = None) -> vol.Schema:
+    password = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+    fields: dict[Any, Any] = {}
+    if provider is None:
+        fields[vol.Required(CONF_PROVIDER, default="mav")] = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value=p.key, label=p.name)
+                    for p in PROVIDERS.values()
+                ],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        )
+    fields[vol.Required(CONF_API_KEY)] = password
+    return vol.Schema(fields)
+
+
+class GtfsCommuteConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Add a feed."""
+
+    VERSION = 1
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Routes are subentries of the feed."""
+        return {SUBENTRY_ROUTE: RouteSubentryFlow}
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the provider and the key."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            provider = PROVIDERS[user_input[CONF_PROVIDER]]
+            api_key = user_input[CONF_API_KEY].strip()
+            await self.async_set_unique_id(provider.key)
+            self._abort_if_unique_id_configured()
+            error = await _validate_key(self.hass, provider, api_key)
+            if error is None:
+                return self.async_create_entry(
+                    title=provider.name.split(" (")[0],
+                    data={CONF_PROVIDER: provider.key, CONF_API_KEY: api_key},
+                )
+            errors["base"] = error
+        return self.async_show_form(
+            step_id="user", data_schema=_key_schema(), errors=errors
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the key."""
+        entry = self._get_reconfigure_entry()
+        provider = PROVIDERS[entry.data[CONF_PROVIDER]]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            api_key = user_input[CONF_API_KEY].strip()
+            error = await _validate_key(self.hass, provider, api_key)
+            if error is None:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_API_KEY: api_key}
+                )
+            errors["base"] = error
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_key_schema(provider.key),
+            errors=errors,
+            description_placeholders={"provider": provider.name},
+        )
+
+
+class RouteSubentryFlow(ConfigSubentryFlow):
+    """Add or change a route: from one station to another."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add a route."""
+        return await self._async_route_form("user", user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a route."""
+        return await self._async_route_form("reconfigure", user_input)
+
+    async def _async_route_form(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> SubentryFlowResult:
+        entry = self._get_entry()
+        errors: dict[str, str] = {}
+        stations = _known_stations(entry)
+        if user_input is not None:
+            origin = " ".join(user_input[CONF_ORIGIN].split())
+            destination = " ".join(user_input[CONF_DESTINATION].split())
+            origin_name = stations.get(normalize_name(origin)) if stations else origin
+            destination_name = (
+                stations.get(normalize_name(destination)) if stations else destination
+            )
+            if origin_name is None:
+                errors[CONF_ORIGIN] = "station_not_found"
+            if destination_name is None:
+                errors[CONF_DESTINATION] = "station_not_found"
+            if not errors and origin_name is not None and destination_name is not None:
+                if normalize_name(origin_name) == normalize_name(destination_name):
+                    errors["base"] = "same_station"
+                else:
+                    data = {
+                        CONF_ORIGIN: origin_name,
+                        CONF_DESTINATION: destination_name,
+                    }
+                    title = f"{origin_name} → {destination_name}"
+                    if step_id == "reconfigure":
+                        return self.async_update_and_abort(
+                            entry,
+                            self._get_reconfigure_subentry(),
+                            data=data,
+                            title=title,
+                        )
+                    return self.async_create_entry(title=title, data=data)
+        defaults: dict[str, Any] = user_input or {}
+        if step_id == "reconfigure" and user_input is None:
+            defaults = dict(self._get_reconfigure_subentry().data)
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_ORIGIN, default=defaults.get(CONF_ORIGIN, vol.UNDEFINED)
+                ): TextSelector(),
+                vol.Required(
+                    CONF_DESTINATION,
+                    default=defaults.get(CONF_DESTINATION, vol.UNDEFINED),
+                ): TextSelector(),
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+
+def _known_stations(entry: ConfigEntry) -> dict[str, str]:
+    """Return the station names of the loaded timetable, by normalized name.
+
+    Empty while the timetable is not loaded yet; the names are then taken
+    as typed and checked when the timetable arrives.
+    """
+    if entry.state is not ConfigEntryState.LOADED:
+        return {}
+    coordinator = getattr(entry, "runtime_data", None)
+    timetable = getattr(coordinator, "state", None)
+    loaded = getattr(timetable, "timetable", None)
+    if not loaded:
+        return {}
+    return {normalize_name(name): name for name in loaded["stations"]}

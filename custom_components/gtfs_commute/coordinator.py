@@ -1,0 +1,400 @@
+"""Runtime of a feed: static timetable, realtime refresh and departures."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from email.utils import parsedate_to_datetime
+import logging
+from pathlib import Path
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from .client import FeedClient, FeedHttpError
+from .const import (
+    CONF_DESTINATION,
+    CONF_ORIGIN,
+    DATA_FOLDER,
+    DEFAULT_DEPARTURES,
+    DEFAULT_RT_INTERVAL,
+    DOMAIN,
+    LOOKAHEAD,
+    PLATFORM_LOG_SIZE,
+    RT_STALE_AFTER,
+    STORAGE_VERSION,
+    SUBENTRY_ROUTE,
+)
+from .departures import Departure, TimetableIndex
+from .realtime import RealtimeFeed, RealtimeFeedError, parse_trip_updates
+from .static import (
+    TIMETABLE_FORMAT,
+    StaticFeedError,
+    Timetable,
+    extract_timetable,
+    route_key,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+STATIC_TIMEOUT = 180
+
+
+@dataclass(slots=True)
+class FeedHealth:
+    """What the feed status sensors show."""
+
+    rt_last_success: datetime | None = None
+    rt_last_attempt: datetime | None = None
+    rt_last_error: str | None = None
+    rt_failures: int = 0
+    rt_feed_time: datetime | None = None
+    static_last_check: datetime | None = None
+    static_last_error: str | None = None
+    static_busy: bool = False
+
+    def rt_status(self, now: datetime) -> str:
+        """Return ok, stale, error or waiting."""
+        if self.rt_last_success is None:
+            return "error" if self.rt_failures else "waiting"
+        if now - self.rt_last_success > RT_STALE_AFTER:
+            return "stale"
+        if self.rt_failures:
+            return "error"
+        return "ok"
+
+
+@dataclass(slots=True)
+class RouteConfig:
+    """A configured route."""
+
+    subentry_id: str
+    origin: str
+    destination: str
+
+    @property
+    def key(self) -> str:
+        """Return the route's key in the timetable."""
+        return route_key(self.origin, self.destination)
+
+
+@dataclass(slots=True)
+class StoredState:
+    """What is kept between restarts."""
+
+    last_modified: str | None = None
+    downloads: list[str] = field(default_factory=list)
+    routes: list[list[str]] = field(default_factory=list)
+    timetable: Timetable | None = None
+    last_update: str | None = None
+    platform_log: list[dict[str, Any]] = field(default_factory=list)
+
+
+class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
+    """Refreshes the realtime feed and keeps the timetable and departures.
+
+    A failed refresh keeps the last good feed, so the departures keep their
+    last known delays instead of becoming unavailable.
+    """
+
+    config_entry: ConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: FeedClient
+    ) -> None:
+        """Set up the coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN} {entry.title}",
+            update_interval=DEFAULT_RT_INTERVAL,
+            always_update=True,
+        )
+        self.client = client
+        self.health = FeedHealth()
+        self.state = StoredState()
+        self.index: TimetableIndex | None = None
+        self.departures: dict[str, list[Departure]] = {}
+        self.routes = [
+            RouteConfig(
+                subentry_id=subentry.subentry_id,
+                origin=subentry.data[CONF_ORIGIN],
+                destination=subentry.data[CONF_DESTINATION],
+            )
+            for subentry in entry.subentries.values()
+            if subentry.subentry_type == SUBENTRY_ROUTE
+        ]
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
+        )
+        self._zip_path = Path(hass.config.path(DATA_FOLDER, f"{entry.entry_id}.zip"))
+        self._platform_seen: dict[str, dict[str, Any]] = {}
+
+    # --- storage -----------------------------------------------------------
+
+    async def async_load(self) -> None:
+        """Load the stored state."""
+        data = await self._store.async_load() or {}
+        self.state = StoredState(
+            last_modified=data.get("last_modified"),
+            downloads=list(data.get("downloads", [])),
+            routes=list(data.get("routes", [])),
+            timetable=data.get("timetable"),
+            last_update=data.get("last_update"),
+            platform_log=list(data.get("platform_log", [])),
+        )
+        for item in self.state.platform_log:
+            self._platform_seen[item["key"]] = item
+        timetable = self.state.timetable
+        if timetable is not None and timetable.get("format") == TIMETABLE_FORMAT:
+            self.index = TimetableIndex(timetable)
+
+    def _data_to_store(self) -> dict[str, Any]:
+        return {
+            "last_modified": self.state.last_modified,
+            "downloads": self.state.downloads,
+            "routes": self.state.routes,
+            "timetable": self.state.timetable,
+            "last_update": self.state.last_update,
+            "platform_log": self.state.platform_log,
+        }
+
+    def _save(self, delay: float = 0) -> None:
+        if delay:
+            self._store.async_delay_save(self._data_to_store, delay)
+        else:
+            self.hass.async_create_task(self._store.async_save(self._data_to_store()))
+
+    # --- static timetable --------------------------------------------------
+
+    def _route_signature(self) -> list[list[str]]:
+        return sorted([route.origin, route.destination] for route in self.routes)
+
+    def downloads_last_hour(self, now: datetime) -> int:
+        """Return how many ZIP downloads happened in the last hour."""
+        hour_ago = now - timedelta(hours=1)
+        return sum(
+            1
+            for stamp in self.state.downloads
+            if (parsed := dt_util.parse_datetime(stamp)) and parsed > hour_ago
+        )
+
+    async def async_ensure_timetable(self) -> None:
+        """Make sure there is a timetable for the configured routes.
+
+        Downloads the ZIP only if there is none; otherwise extracts the routes
+        again from the local ZIP when they changed.
+        """
+        if not await self.hass.async_add_executor_job(self._zip_path.exists):
+            await self.async_check_static(force=True)
+            return
+        timetable = self.state.timetable
+        if (
+            timetable is None
+            or timetable.get("format") != TIMETABLE_FORMAT
+            or self.state.routes != self._route_signature()
+        ):
+            await self._async_extract()
+
+    async def async_check_static(self, force: bool = False) -> None:
+        """Download the ZIP if the provider published a new one."""
+        if self.health.static_busy:
+            return
+        self.health.static_busy = True
+        try:
+            await self._async_check_static(force)
+        finally:
+            self.health.static_busy = False
+            self.async_update_listeners()
+
+    async def _async_check_static(self, force: bool) -> None:
+        provider = self.client.provider
+        now = dt_util.utcnow()
+        self.health.static_last_check = now
+        new_modified: str | None = None
+        if provider.last_modified_url is not None:
+            try:
+                response = await self.client.fetch(provider.last_modified_url)
+            except FeedHttpError as err:
+                self._static_error(f"Last-modified check failed: {err}")
+                return
+            new_modified = response.body.decode("utf-8", "replace").strip()
+            if _http_date(new_modified) is None:
+                self._static_error(f"Unexpected last-modified answer: {new_modified!r}")
+                return
+            if not force and new_modified == self.state.last_modified:
+                self.health.static_last_error = None
+                return
+        elif not force:
+            return
+
+        if self.downloads_last_hour(now) >= provider.max_static_downloads_per_hour:
+            self._static_error("ZIP download skipped: hourly limit reached")
+            return
+        self.state.downloads = [
+            stamp
+            for stamp in self.state.downloads
+            if (parsed := dt_util.parse_datetime(stamp))
+            and parsed > now - timedelta(hours=1)
+        ] + [now.isoformat()]
+        self._save()
+        try:
+            response = await self.client.fetch(provider.static_url, STATIC_TIMEOUT)
+        except FeedHttpError as err:
+            self._static_error(f"ZIP download failed: {err}")
+            return
+        if response.body[:2] != b"PK":
+            self._static_error("The download is not a ZIP file")
+            return
+        await self.hass.async_add_executor_job(self._write_zip, response.body)
+        self.state.last_modified = new_modified
+        if await self._async_extract():
+            _LOGGER.info(
+                "New timetable of %s (%s)", self.config_entry.title, new_modified
+            )
+
+    def _write_zip(self, body: bytes) -> None:
+        self._zip_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self._zip_path.with_suffix(".tmp")
+        temporary.write_bytes(body)
+        temporary.replace(self._zip_path)
+
+    async def _async_extract(self) -> bool:
+        routes = [(route.origin, route.destination) for route in self.routes]
+        try:
+            timetable = await self.hass.async_add_executor_job(self._extract, routes)
+        except (OSError, StaticFeedError) as err:
+            self._static_error(f"Timetable extraction failed: {err}")
+            return False
+        self.state.timetable = timetable
+        self.state.routes = self._route_signature()
+        self.state.last_update = dt_util.utcnow().isoformat()
+        self.index = TimetableIndex(timetable)
+        self.health.static_last_error = None
+        self._save()
+        self.async_refresh_departures()
+        return True
+
+    def _extract(self, routes: list[tuple[str, str]]) -> Timetable:
+        return extract_timetable(self._zip_path.read_bytes(), routes)
+
+    def _static_error(self, message: str) -> None:
+        _LOGGER.warning("%s: %s", self.config_entry.title, message)
+        self.health.static_last_error = message
+
+    @property
+    def timetable_published(self) -> datetime | None:
+        """Return when the provider published the current ZIP."""
+        return _http_date(self.state.last_modified)
+
+    # --- realtime ----------------------------------------------------------
+
+    async def _async_update_data(self) -> RealtimeFeed | None:
+        now = dt_util.utcnow()
+        self.health.rt_last_attempt = now
+        feed = self.data
+        try:
+            response = await self.client.fetch(self.client.provider.trip_updates_url)
+            feed = await self.hass.async_add_executor_job(
+                parse_trip_updates, response.body
+            )
+        except (FeedHttpError, RealtimeFeedError) as err:
+            self.health.rt_failures += 1
+            self.health.rt_last_error = str(err)
+            if self.health.rt_failures == 1:
+                _LOGGER.warning(
+                    "%s realtime update failed: %s", self.config_entry.title, err
+                )
+        else:
+            if self.health.rt_failures:
+                _LOGGER.info("%s realtime update works again", self.config_entry.title)
+            self.health.rt_failures = 0
+            self.health.rt_last_error = None
+            self.health.rt_last_success = now
+            self.health.rt_feed_time = (
+                dt_util.utc_from_timestamp(feed.timestamp) if feed.timestamp else None
+            )
+        self._compute_departures(feed)
+        return feed
+
+    @callback
+    def async_refresh_departures(self) -> None:
+        """Recompute the departures (time passed or timetable changed)."""
+        self._compute_departures(self.data)
+        self.async_update_listeners()
+
+    def _compute_departures(self, feed: RealtimeFeed | None) -> None:
+        if self.index is None:
+            self.departures = {}
+            return
+        now = dt_util.utcnow()
+        self.departures = {
+            route.subentry_id: self.index.departures(
+                route.key, now, feed, DEFAULT_DEPARTURES, LOOKAHEAD
+            )
+            for route in self.routes
+        }
+        self._log_platforms(now)
+
+    def _log_platforms(self, now: datetime) -> None:
+        """Note when a departure first got realtime data and a platform."""
+        changed = False
+        for route in self.routes:
+            for departure in self.departures.get(route.subentry_id, []):
+                if departure.platform_stop_id is None:
+                    continue
+                key = f"{departure.trip_id}|{departure.service_date}|{route.origin}"
+                item = self._platform_seen.get(key)
+                minutes_before = round(
+                    (departure.scheduled_departure - now).total_seconds() / 60
+                )
+                if item is None:
+                    item = {
+                        "key": key,
+                        "station": route.origin,
+                        "train": departure.train,
+                        "scheduled_departure": (
+                            departure.scheduled_departure.isoformat()
+                        ),
+                        "first_update": now.isoformat(),
+                        "first_update_minutes_before": minutes_before,
+                        "platform": departure.platform,
+                        "platform_minutes_before": (
+                            minutes_before if departure.platform else None
+                        ),
+                    }
+                    self._platform_seen[key] = item
+                    self.state.platform_log.append(item)
+                    changed = True
+                elif departure.platform and item["platform"] != departure.platform:
+                    if item["platform"] is None:
+                        item["platform_minutes_before"] = minutes_before
+                    else:
+                        item["platform_changed_from"] = item["platform"]
+                    item["platform"] = departure.platform
+                    changed = True
+        if changed:
+            overflow = len(self.state.platform_log) - PLATFORM_LOG_SIZE
+            for item in self.state.platform_log[: max(overflow, 0)]:
+                self._platform_seen.pop(item["key"], None)
+            if overflow > 0:
+                del self.state.platform_log[:overflow]
+            self._save(delay=60)
+
+
+def _http_date(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = parsedate_to_datetime(value)
+    except TypeError, ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt_util.UTC)
+
+
+type GtfsCommuteConfigEntry = ConfigEntry[GtfsCommuteCoordinator]
