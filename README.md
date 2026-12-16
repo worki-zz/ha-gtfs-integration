@@ -89,6 +89,10 @@ without getting closer. While anyone is not `idle`, fast refresh is kept on.
 `on_train` is an estimate from positions and train times; a car leaving the
 station towards the arrival station as a train leaves looks the same.
 
+The sensor's `following` attribute names the train the person follows
+(`trip_id`, `service_date`); the card highlights that train like the one they
+are on.
+
 ## Live notifications
 
 People in the feed's **Live notifications for** option (by default everyone

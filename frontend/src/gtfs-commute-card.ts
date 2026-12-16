@@ -6,7 +6,16 @@ import { loadDashboardElements } from "./elements";
 import { translator } from "./i18n";
 import { age, gtfsColor, selectRows, type Row } from "./model";
 import { openTrainDialog } from "./train-dialog";
-import { cssColor, findTravel, personOf, routeColor, routeItems, travelIndex, type Travel } from "./routes";
+import {
+  cssColor,
+  findFollowed,
+  findTravel,
+  personOf,
+  routeColor,
+  routeItems,
+  travelIndex,
+  type Travel,
+} from "./routes";
 import type { CardConfig, Departure, HassEntity, HomeAssistant, RouteItem } from "./types";
 
 export const CARD_TYPE = "gtfs-commute-card";
@@ -402,6 +411,8 @@ class GtfsCommuteCard extends LitElement {
     const onBoard = this._onBoardKey(route);
     const keep = new Set(this._seen);
     if (onBoard) keep.add(onBoard);
+    const followed = this.hass ? findFollowed(this.hass, personOf(this.hass, this._config)) : undefined;
+    if (followed) keep.add(followed);
     const selection = selectRows(
       departures,
       this._now,
@@ -505,7 +516,9 @@ class GtfsCommuteCard extends LitElement {
         </div>
         ${this._menuOpen ? this._renderMenu(items) : nothing}
         ${problemText ? html`<div class="problem">${problemText}</div>` : nothing}
-        ${rows.map((row) => this._renderRow(row, row.key === onBoard ? route : undefined))}
+        ${rows.map((row) =>
+          this._renderRow(row, row.key === onBoard ? route : undefined, row.key === followed),
+        )}
         ${!problemText && !selection.upcoming.length
           ? html`<div class="empty">${t("no_trains")}</div>`
           : nothing}
@@ -629,7 +642,7 @@ class GtfsCommuteCard extends LitElement {
         : nothing}`;
   }
 
-  private _renderRow(row: Row, onBoardRoute?: HassEntity): TemplateResult {
+  private _renderRow(row: Row, onBoardRoute?: HassEntity, followed = false): TemplateResult {
     const t = translator(this.hass);
     const departure = row.departure;
     const notes: string[] = [];
@@ -644,13 +657,17 @@ class GtfsCommuteCard extends LitElement {
       );
     } else if (row.departed) {
       notes.push(t("departed"));
+    } else if (followed) {
+      notes.push(t("followed"));
     }
     if (departure.platform_changed && !departure.cancelled && !row.departed) {
       notes.push(t("platform_changed"));
     }
     return html`
       <div
-        class="row clickable ${row.departed ? "is-departed" : ""} ${onBoardRoute ? "on-board" : ""}"
+        class="row clickable ${row.departed ? "is-departed" : ""} ${onBoardRoute || followed
+          ? "on-board"
+          : ""}"
         role="button"
         tabindex="0"
         @click=${() => this._openTrain(departure)}

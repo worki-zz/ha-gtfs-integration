@@ -115,6 +115,17 @@ export function findTravel(hass: HomeAssistant, person: string | undefined): Tra
   };
 }
 
+/** trip_id|service_date of the train the person follows, if any. */
+export function findFollowed(hass: HomeAssistant, person: string | undefined): string | undefined {
+  if (!person) return undefined;
+  for (const stateObj of Object.values(hass.states)) {
+    if (!isTravelSensor(stateObj, person)) continue;
+    const following = stateObj.attributes.following as Record<string, unknown> | null | undefined;
+    if (following?.trip_id) return `${String(following.trip_id)}|${String(following.service_date ?? "")}`;
+  }
+  return undefined;
+}
+
 /** The route of the travel state among the card's routes, if any. */
 export function travelIndex(hass: HomeAssistant, items: RouteItem[], travel: Travel | undefined): number {
   if (!travel || travel.state === "idle" || !travel.origin) return -1;

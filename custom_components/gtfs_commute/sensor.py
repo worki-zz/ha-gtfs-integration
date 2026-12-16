@@ -235,7 +235,7 @@ class TravelSensor(_FeedSensor):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATES
-    _unrecorded_attributes = frozenset({"distance", "train"})
+    _unrecorded_attributes = frozenset({"distance", "train", "following"})
 
     def __init__(self, coordinator: GtfsCommuteCoordinator, person: str) -> None:
         """Set up the sensor of a person."""
@@ -304,7 +304,17 @@ class TravelSensor(_FeedSensor):
             "distance": round(travel.distance) if travel.distance is not None else None,
             "since": _iso(travel.since),
             "train": train,
+            "following": self._following(),
         }
+
+    def _following(self) -> dict[str, str] | None:
+        """Return the train the person follows (trip_id, service_date)."""
+        notifier = self.coordinator.notifier
+        follow = notifier.following(self._person) if notifier is not None else None
+        if follow is None or follow[1] is None:
+            return None
+        trip_id, service_date = follow[1].split("|", 1)
+        return {"trip_id": trip_id, "service_date": service_date}
 
 
 def _iso(value: datetime | None) -> str | None:

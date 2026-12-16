@@ -134,7 +134,8 @@ class LiveNotifier:
             self.follows.pop(person, None)
         else:
             self.follows[person] = (route, until, train)
-        self.async_update()
+        # The Travel sensors show the followed train; this also runs async_update.
+        self.coordinator.async_update_listeners()
 
     def following(self, person: str) -> tuple[str, str | None] | None:
         """Return the route and train a person follows, if any."""

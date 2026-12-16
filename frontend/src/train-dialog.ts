@@ -237,13 +237,15 @@ class GtfsCommuteTrainDialog extends LitElement {
       fewer: { more: false },
     };
     return html`<button
-      class="toggle ${item.toggle} ${item.travelled ? "travelled" : ""}"
+      class="toggle ${item.toggle} ${item.travelled ? "travelled" : ""} ${item.trainHere ? "has-train" : ""}"
       @click=${() => (this._expanded = { ...this._expanded, ...change[item.toggle] })}
     >
       <span></span>
       <span class="rail-cell"
         ><span class="rail"></span
-        ><span class="chevron">${icon(up ? CHEVRON_UP : CHEVRON_DOWN, 18)}</span></span
+        ><span class="chevron">${icon(up ? CHEVRON_UP : CHEVRON_DOWN, 18)}</span>${item.trainHere
+          ? html`<span class="train">${icon(TRAIN, 16)}</span>`
+          : nothing}</span
       >
       <span class="toggle-label">${labels[item.toggle]}</span>
     </button>`;
@@ -462,6 +464,14 @@ class GtfsCommuteTrainDialog extends LitElement {
       text-align: left;
       color: inherit;
     }
+    /* Room for the train below the chevron. */
+    .toggle.has-train {
+      height: 64px;
+    }
+    .toggle.has-train .toggle-label {
+      align-self: start;
+      height: 40px;
+    }
     .toggle:hover {
       background: rgba(127, 127, 127, 0.08);
     }
@@ -514,13 +524,16 @@ class GtfsCommuteTrainDialog extends LitElement {
       bottom: 0;
     }
     /* The list starts or ends with a toggle: no rail beyond it. */
-    .toggle.earlier .rail,
-    .toggle.hide_earlier .rail {
+    .toggle.earlier .rail {
       top: 50%;
     }
-    .toggle.more .rail,
-    .toggle.fewer .rail {
+    .toggle.more .rail {
       bottom: 50%;
+    }
+    /* Closing toggles stand apart from the stops: only the chevron. */
+    .toggle.hide_earlier .rail,
+    .toggle.fewer .rail {
+      display: none;
     }
     .dot {
       position: absolute;
