@@ -1,10 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+Location-dependent card.
 
 ### Added
 
+- **Several routes on one card** (`routes:`), each with its own avatar colour and title. Tap the title for the next route, hold it for the list.
+- **Follows the person's travel**: the card shows the route of the logged-in user's (or the chosen person's) Travel sensor; a route chosen by hand stays until the travel state changes, reset or a reload.
+- **On board**: the train the person is on is highlighted (card option `highlight_color`, primary by default) with *On board · <arrival station> at <time>*.
+- Card editor: sortable route list with colour and title, built from Home Assistant's own components.
 - Icon and logo (in the integration's `brand` folder, light and dark): the `mdi:train` icon in white on a light green (`#8bc34a`, Home Assistant's light-green) rounded square, with the name beside it in the logo.
+
+### Changed
+
+- Card footer: **Later** on the left, reset in the middle (when the view differs from the default), **Earlier** on the right; earlier trains were a tap on the title before.
 
 ## 0.4.0
 

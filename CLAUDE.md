@@ -38,6 +38,7 @@ build; release every phase as soon as it can be tested.
 | `gtfs-commute-card.ts` | The card: full and compact view, fetches the day with `get_departures`, fast refresh while visible |
 | `gtfs-commute-card-editor.ts` | Visual editor (`ha-form`) |
 | `model.ts` | Pure: which rows are shown, "Updated ... ago", line colours |
+| `routes.ts` | Pure: the card's routes and colours, the person's Travel sensor, which route it points to |
 | `i18n.ts` | Card and editor texts, English and Hungarian |
 | `define.ts`, `elements.ts` | Defining elements after HA's registry; loading `ha-form` |
 
