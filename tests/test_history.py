@@ -135,5 +135,15 @@ def test_average_delay_is_median() -> None:
         _dep(-90, delay=600, trip="f"),  # too long ago
         replace(_dep(5, delay=900, trip="g"), cancelled=True),
     ]
-    assert average_delay(departures, NOW) == (4, 4)
+    assert average_delay(departures, NOW) == (5, 4)
     assert average_delay(departures[:1], NOW) is None
+
+
+def test_average_delay_follows_the_latest_trains() -> None:
+    # Two trains an hour: a very late one 50 minutes ago, then on time.
+    departures = [
+        _dep(-58, delay=19 * 60),
+        _dep(-5, delay=120, trip="b"),
+        _dep(25, delay=60, trip="c"),
+    ]
+    assert average_delay(departures, NOW) == (2, 3)

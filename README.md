@@ -98,7 +98,7 @@ device trackers; nothing else to set up.
 
 | Phase | Title | Short status | Message |
 | --- | --- | --- | --- |
-| Approaching | *S12 from Biatorbágy* | departure time | *Delay: +12 min* · *Next 14:47* |
+| Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *Delay: +12 min* · *Next 14:47* |
 | At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *Platform 3 · Delay: +7 min* · *Next 14:47* |
 | On the train | *S12 to Budapest-Kelenföld* | arrival time | *Delay: +3 min* · *Next stop Budaörs* (Android: progress bar) |
 
@@ -114,7 +114,11 @@ default) after it left. Boarding replaces the item with the train's; it is
 removed on arrival or on leaving the area. A tap opens the feed's
 **Notification opens** dashboard path.
 
-To get them away from the station, call `gtfs_commute.follow_route`.
+On Android the message starts with the time in bold, because the short
+status only shows in the status bar.
+
+To get them away from the station, call `gtfs_commute.follow_route`, or tap
+**Follow this train** in a train's details on the card.
 
 ## Card
 
@@ -140,8 +144,8 @@ refresh_button: true      # top right: start or stop fast refresh
 compact: false            # only the next train
 ```
 
-The header shows the route's average delay (*Avg. delay +4 min*) when it is
-at least a minute. Before the provider assigns a platform, the train's usual
+The header shows the route's average delay (*Average +4 min*) when it is
+at least a minute; the latest trains weigh most. Before the provider assigns a platform, the train's usual
 platform is shown in plain colours (green: from realtime data, amber:
 changed).
 
@@ -149,6 +153,10 @@ Colours come from the Home Assistant theme, except the line badge, which uses
 the line's colours from the timetable. In the footer **Later** shows more
 trains with each tap, **Earlier** the trains that left, and the reset button
 in the middle goes back to the default view.
+
+Tap a train for its details: its stops from where you board (5 by default,
+more with a tap), expected times, platforms and where the train is now, and
+**Follow this train**. **Later** and **Earlier** reach 24 hours ahead and back.
 
 With several routes, tap the icon for the next route, or the title for the list.
 With `follow_location` the card shows the route of the person's **Travel**
@@ -166,7 +174,11 @@ still works as a single route.
 - `gtfs_commute.get_departures`: the departures of a route in a time window.
 - `gtfs_commute.follow_route`: live notifications of a route's next trains for
   `duration` minutes (60 by default; `0` stops), to `person` or the user who
-  calls it, wherever they are. Also keeps fast refresh on for that long.
+  calls it, wherever they are. With `trip_id` and `service_date` (of a
+  departure) that train first, until it arrives. Also keeps fast refresh on.
+- `gtfs_commute.get_train`: every stop of one train (`entity_id`, `trip_id`,
+  `service_date`), with realtime times and platforms, where the route boards
+  and alights, and whether the person follows it.
 
 ```yaml
 action: gtfs_commute.get_departures

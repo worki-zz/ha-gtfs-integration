@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+import re
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -71,6 +72,41 @@ class Departure:
 
 def _minutes(seconds: int | None) -> int | None:
     return None if seconds is None else round(seconds / 60)
+
+
+@dataclass(slots=True)
+class TrainCall:
+    """One stop of a train, with what the realtime feed says about it."""
+
+    name: str
+    sequence: int
+    scheduled_arrival: datetime | None
+    scheduled_departure: datetime | None
+    expected_arrival: datetime | None
+    expected_departure: datetime | None
+    delay: int | None  # seconds, departure (arrival at the last stop)
+    platform: str | None
+    skipped: bool
+
+    def as_attribute(self) -> dict[str, Any]:
+        """Return the call for an action response."""
+        return {
+            "name": self.name,
+            "scheduled_arrival": _iso(self.scheduled_arrival),
+            "scheduled_departure": _iso(self.scheduled_departure),
+            "expected_arrival": _iso(self.expected_arrival),
+            "expected_departure": _iso(self.expected_departure),
+            "delay": _minutes(self.delay),
+            "platform": self.platform,
+            "skipped": self.skipped,
+        }
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+_PLATFORM_SUFFIX = re.compile(r"_([0-9A-Za-z]+)$")
 
 
 class TimetableIndex:
@@ -186,6 +222,65 @@ class TimetableIndex:
                 )
                 delay = estimate.arrival_delay or 0
             result.append((str(stop[1]), scheduled + timedelta(seconds=delay)))
+        return result
+
+    def train_calls(
+        self, trip_id: str, service_date: str, feed: RealtimeFeed | None
+    ) -> list[TrainCall]:
+        """Return every stop of a train on a service day."""
+        trip = self.timetable["trips"].get(trip_id)
+        if trip is None:
+            return []
+        base = self.service_base(datetime.strptime(service_date, "%Y%m%d").date())
+        update = feed.get(trip_id, service_date) if feed is not None else None
+        result: list[TrainCall] = []
+        for stop in trip["stops"]:
+            sequence = int(stop[0])
+            arrival = base + timedelta(seconds=stop[2]) if stop[2] is not None else None
+            departure = (
+                base + timedelta(seconds=stop[3]) if stop[3] is not None else None
+            )
+            arrival_delay = departure_delay = None
+            platform = None
+            skipped = False
+            if update is not None:
+                estimate = estimate_call(
+                    update,
+                    sequence,
+                    int(arrival.timestamp()) if arrival else None,
+                    int(departure.timestamp()) if departure else None,
+                )
+                arrival_delay = estimate.arrival_delay
+                departure_delay = estimate.departure_delay
+                skipped = estimate.skipped
+                if estimate.exact and estimate.stop_id:
+                    platform = self.timetable["platforms"].get(estimate.stop_id)
+                    if platform is None:
+                        # MÁV names the platform in the stop id: <station>_<n>.
+                        match = _PLATFORM_SUFFIX.search(estimate.stop_id)
+                        if match and match.group(1) != "0":
+                            platform = match.group(1)
+            result.append(
+                TrainCall(
+                    name=str(stop[1]),
+                    sequence=sequence,
+                    scheduled_arrival=arrival,
+                    scheduled_departure=departure,
+                    expected_arrival=(
+                        arrival + timedelta(seconds=arrival_delay or 0)
+                        if arrival
+                        else None
+                    ),
+                    expected_departure=(
+                        departure + timedelta(seconds=departure_delay or 0)
+                        if departure
+                        else None
+                    ),
+                    delay=departure_delay if departure else arrival_delay,
+                    platform=platform,
+                    skipped=skipped,
+                )
+            )
         return result
 
     def _departure(

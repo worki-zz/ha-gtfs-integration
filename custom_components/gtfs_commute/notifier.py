@@ -103,8 +103,9 @@ class LiveNotifier:
         self.persons = persons
         self.path = path or None
         self.memory: dict[str, Memory] = {}
-        # person -> (route, until): followed without being near the station.
-        self.follows: dict[str, tuple[str, datetime]] = {}
+        # person -> (route, until, train key or None): followed without being
+        # near the station; with a train, that train first, then the route.
+        self.follows: dict[str, tuple[str, datetime, str | None]] = {}
         # Followed people who boarded: their ride is shown to the end.
         self.riding: set[str] = set()
 
@@ -125,16 +126,20 @@ class LiveNotifier:
         return stop
 
     @callback
-    def async_follow(self, person: str, route: str, minutes: int) -> None:
-        """Send live notifications of a route to a person for a while."""
-        if minutes <= 0:
+    def async_follow(
+        self, person: str, route: str, until: datetime | None, train: str | None = None
+    ) -> None:
+        """Send live notifications of a route (or one train) until then."""
+        if until is None or until <= dt_util.utcnow():
             self.follows.pop(person, None)
         else:
-            self.follows[person] = (
-                route,
-                dt_util.utcnow() + timedelta(minutes=minutes),
-            )
+            self.follows[person] = (route, until, train)
         self.async_update()
+
+    def following(self, person: str) -> tuple[str, str | None] | None:
+        """Return the route and train a person follows, if any."""
+        follow = self.follows.get(person)
+        return (follow[0], follow[2]) if follow else None
 
     def is_live(self, now: datetime) -> bool:
         """Return whether the realtime data is fresh."""
@@ -148,7 +153,7 @@ class LiveNotifier:
     def async_update(self) -> None:
         """Send what changed for each person."""
         now = dt_util.utcnow()
-        for person, (_route, until) in list(self.follows.items()):
+        for person, (_route, until, _train) in list(self.follows.items()):
             if until <= now:
                 del self.follows[person]
         for person in dict.fromkeys(
@@ -252,12 +257,18 @@ class LiveNotifier:
         if not trains:
             return None
         train = trains[0]
-        following = next((d for d in trains[1:] if not (live and d.cancelled)), None)
+        follow = self.follows.get(person)
+        if follow is not None and follow[0] == route.subentry_id and follow[2]:
+            # Following one train: that one while it can still be caught.
+            train = next((d for d in trains if _key(d) == follow[2]), train)
+        later = trains[trains.index(train) + 1 :]
+        following = next((d for d in later if not (live and d.cancelled)), None)
         return replace(
             self._base(person, route, phase, now, live),
             train=TrainView(
                 key=_key(train),
                 line=train.line or train.train,
+                headsign=train.headsign,
                 departure=dt_util.as_local(leaves(train)),
                 delay=_minutes(train.delay) if live else 0,
                 platform=train.platform if live else None,
@@ -332,8 +343,8 @@ class LiveNotifier:
             "persons": self.persons,
             "path": bool(self.path),
             "follows": {
-                person: {"route": route, "until": until.isoformat()}
-                for person, (route, until) in self.follows.items()
+                person: {"route": route, "until": until.isoformat(), "train": train}
+                for person, (route, until, train) in self.follows.items()
             },
             "items": {
                 person: {"tag": memory.tag, "phase": memory.phase}

@@ -5,6 +5,7 @@ import { defineElement } from "./define";
 import { loadDashboardElements } from "./elements";
 import { translator } from "./i18n";
 import { age, gtfsColor, selectRows, type Row } from "./model";
+import { openTrainDialog } from "./train-dialog";
 import { cssColor, findTravel, personOf, routeColor, routeItems, travelIndex, type Travel } from "./routes";
 import type { CardConfig, Departure, HassEntity, HomeAssistant, RouteItem } from "./types";
 
@@ -24,8 +25,9 @@ const LOOKAHEAD = 1440;
 const LIVE_GRACE = 60 * 1000;
 // Departures fetched back at least this far (minutes).
 const KEEP_DEPARTED_MINUTES = 60;
-// Earlier trains reach back at most this far (minutes), as the action allows.
-const MAX_PAST = 720;
+// Earlier trains reach back, and later ones ahead, at most this far (minutes).
+const MAX_PAST = 1440;
+const MAX_AHEAD = 1440;
 
 export const DEFAULTS = {
   count: 5,
@@ -324,8 +326,15 @@ class GtfsCommuteCard extends LitElement {
   private _nextRoute(): void {
     const count = this._items().length;
     if (count < 2) return;
-    this._manual = true;
-    this._show((this._index + 1) % count);
+    this._chooseRoute((this._index + 1) % count);
+  }
+
+  /** Show a route chosen by hand; the location's own route is no override. */
+  private _chooseRoute(index: number): void {
+    const located = this.hass ? travelIndex(this.hass, this._items(), this._travel) : -1;
+    const automatic = located >= 0 ? located : 0;
+    this._manual = index !== automatic;
+    this._show(index);
   }
 
   private _toggleMenu(): void {
@@ -335,8 +344,7 @@ class GtfsCommuteCard extends LitElement {
 
   private _choose(index: number): void {
     this._menuOpen = false;
-    this._manual = true;
-    this._show(index);
+    this._chooseRoute(index);
   }
 
   private _earlier = (): void => {
@@ -358,6 +366,17 @@ class GtfsCommuteCard extends LitElement {
       this._show(index >= 0 ? index : 0);
     }
   };
+
+  private _openTrain(departure: Departure): void {
+    const entity = this._entity();
+    if (!this.hass || !this._config || !entity || !departure.service_date) return;
+    openTrainDialog({
+      hass: this.hass,
+      entity,
+      departure,
+      person: personOf(this.hass, this._config),
+    });
+  }
 
   private _moreInfo(): void {
     this.dispatchEvent(
@@ -422,6 +441,9 @@ class GtfsCommuteCard extends LitElement {
       : stale
         ? t(`not_updated_${updated.unit}`, { n: updated.n })
         : t(`updated_${updated.unit}`, { n: updated.n });
+    // Later trains while there are more within a day.
+    const laterShown =
+      !!selection.following && selection.following.time.getTime() - this._now <= MAX_AHEAD * 60000;
     const average = attributes.average_delay as number | null | undefined;
     const averageDelay = typeof average === "number" && average >= 1 ? average : 0;
     const rows = [...selection.past, ...selection.upcoming];
@@ -454,7 +476,8 @@ class GtfsCommuteCard extends LitElement {
             >
               <ha-icon icon="mdi:train"></ha-icon>
             </div>
-            <div class="heading-text">
+            <div class="heading-text ${items.length > 1 ? "switchable" : ""}">
+              ${items.length > 1 ? html`<ha-ripple></ha-ripple>` : nothing}
               <div class="title">
                 ${this._title(route)}${items.length > 1
                   ? html`<ha-icon
@@ -466,13 +489,13 @@ class GtfsCommuteCard extends LitElement {
               ${stale
                 ? html`<div class="subtitle stale">${updatedText}</div>`
                 : averageDelay
-                  ? html`<div class="subtitle average">${t("average_delay", { n: averageDelay })}</div>`
+                  ? html`<div class="subtitle">${t("average_delay", { n: averageDelay })}</div>`
                   : nothing}
             </div>
           </div>
           ${fast
             ? html`<div class="live" role="img" aria-label=${t("fast_on")}>
-                <ha-icon icon="mdi:sync"></ha-icon>
+                <span class="pulse"></span>
               </div>`
             : this._config.refresh_button
               ? html`<ha-icon-button class="refresh" .label=${t("fast_off")} @click=${this._startFast}>
@@ -488,7 +511,9 @@ class GtfsCommuteCard extends LitElement {
           : nothing}
         <div class="footer">
           <div class="footer-start">
-            <ha-button appearance="plain" @click=${this._more}>${t("more")}</ha-button>
+            ${laterShown
+              ? html`<ha-button appearance="plain" @click=${this._more}>${t("more")}</ha-button>`
+              : nothing}
           </div>
           ${changed
             ? html`<ha-icon-button class="reset" .label=${t("less")} @click=${this._less}>
@@ -496,13 +521,8 @@ class GtfsCommuteCard extends LitElement {
               </ha-icon-button>`
             : html`<span></span>`}
           <div class="footer-end">
-            ${this._config.past_minutes > 0
-              ? html`<ha-button
-                  appearance="plain"
-                  .disabled=${this._pastMinutes() >= MAX_PAST}
-                  @click=${this._earlier}
-                  >${t("earlier")}</ha-button
-                >`
+            ${this._config.past_minutes > 0 && this._pastMinutes() < MAX_PAST
+              ? html`<ha-button appearance="plain" @click=${this._earlier}>${t("earlier")}</ha-button>`
               : nothing}
           </div>
         </div>
@@ -549,12 +569,6 @@ class GtfsCommuteCard extends LitElement {
             </div>
             <div class="menu-text">
               <div class="title">${stateObj ? this._titleOf(item, stateObj) : item.entity}</div>
-              ${stateObj
-                ? html`<div class="note">
-                    ${String(stateObj.attributes.origin ?? "")} →
-                    ${String(stateObj.attributes.destination ?? "")}
-                  </div>`
-                : nothing}
             </div>
           </div>`;
         })}
@@ -635,7 +649,15 @@ class GtfsCommuteCard extends LitElement {
       notes.push(t("platform_changed"));
     }
     return html`
-      <div class="row ${row.departed ? "is-departed" : ""} ${onBoardRoute ? "on-board" : ""}">
+      <div
+        class="row clickable ${row.departed ? "is-departed" : ""} ${onBoardRoute ? "on-board" : ""}"
+        role="button"
+        tabindex="0"
+        @click=${() => this._openTrain(departure)}
+        @keydown=${(event: KeyboardEvent) => {
+          if (event.key === "Enter" || event.key === " ") this._openTrain(departure);
+        }}
+      >
         <div>${this._renderTime(row)}</div>
         ${this._badge(row)}
         <div class="text">
@@ -745,7 +767,14 @@ class GtfsCommuteCard extends LitElement {
       height: 32px;
     }
     .heading-text {
+      position: relative;
       min-width: 0;
+      padding: 4px 8px;
+      margin: -4px -8px;
+      border-radius: 8px;
+    }
+    .heading-text.switchable {
+      --ha-ripple-color: var(--primary-text-color);
     }
     .title {
       font-size: 14px;
@@ -759,11 +788,9 @@ class GtfsCommuteCard extends LitElement {
     .subtitle {
       font-size: 12px;
       line-height: 16px;
-      margin-top: 2px;
       color: var(--secondary-text-color);
     }
-    .subtitle.stale,
-    .subtitle.average {
+    .subtitle.stale {
       color: var(--error-color);
     }
     .refresh,
@@ -780,13 +807,34 @@ class GtfsCommuteCard extends LitElement {
       justify-content: center;
       color: var(--success-color);
     }
-    .live ha-icon {
-      display: flex;
-      animation: spin 1.6s linear infinite;
+    .pulse {
+      position: relative;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: currentColor;
     }
-    @keyframes spin {
+    .pulse::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 2s ease-out infinite;
+    }
+    @keyframes pulse {
+      from {
+        transform: scale(1);
+        opacity: 0.5;
+      }
       to {
-        transform: rotate(360deg);
+        transform: scale(2.6);
+        opacity: 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse::after {
+        animation: none;
       }
     }
     .alert {
@@ -800,6 +848,12 @@ class GtfsCommuteCard extends LitElement {
       display: flex;
       align-items: center;
       justify-content: center;
+    }
+    .row.clickable {
+      cursor: pointer;
+    }
+    .row.clickable:hover {
+      background: rgba(127, 127, 127, 0.06);
     }
     .row {
       display: grid;

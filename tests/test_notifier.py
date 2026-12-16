@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -92,7 +93,7 @@ async def test_at_station_sends_live_activity(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls) == 1
     data = calls[0].data
-    assert data["title"] == "S12 from Biatorbágy"
+    assert data["title"] == "S12 to Budapest-Déli"
     assert data["data"]["live_update"] is True
     assert data["data"]["tag"].startswith("gtfs_commute_kristof_")
     assert data["data"]["url"] == "/lovelace/trains"
@@ -144,7 +145,7 @@ async def test_follow_route_action(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls) == 1
     data = calls[0].data
-    assert data["title"] == "S12 from Biatorbágy"
+    assert data["title"] == "S12 to Budapest-Déli"
     assert data["data"]["channel"] == "Train updates"
     assert "color" in data["data"]
 
@@ -199,3 +200,50 @@ async def test_on_train(
     ).strftime("%H:%M")
     assert data["data"]["progress"] == 2
     assert "Next stop" in data["message"]
+
+
+async def test_get_train_and_follow_it(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "iOS")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    second = coordinator.departures[route.subentry_id][1]
+    train = {"trip_id": second.trip_id, "service_date": second.service_date}
+
+    result = await hass.services.async_call(
+        "gtfs_commute",
+        "get_train",
+        {"entity_id": ROUTE_SENSOR, **train, "person": "person.kristof"},
+        blocking=True,
+        return_response=True,
+    )
+    assert result is not None
+    stops: Any = result["stops"]
+    assert stops[result["board"]]["name"] == "Biatorbágy"
+    assert stops[result["alight"]]["name"] == "Budapest-Kelenföld"
+    assert result["following"] is None
+
+    # Follow the second train, not the next one.
+    await hass.services.async_call(
+        "gtfs_commute",
+        "follow_route",
+        {"entity_id": ROUTE_SENSOR, **train, "person": "person.kristof"},
+        blocking=True,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    expected = dt_util.as_local(second.expected_departure).strftime("%H:%M")
+    assert calls[-1].data["data"]["critical_text"] == expected
+    result = await hass.services.async_call(
+        "gtfs_commute",
+        "get_train",
+        {"entity_id": ROUTE_SENSOR, **train, "person": "person.kristof"},
+        blocking=True,
+        return_response=True,
+    )
+    assert result is not None
+    assert result["following"] == "train"

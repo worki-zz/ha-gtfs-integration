@@ -8,8 +8,10 @@ Pure Python without Home Assistant imports.
 - The platform statistics count, per station and train, the platform it
   left from on each day of the last 30 days; a platform used on at least
   90% of them is the train's usual platform.
-- The average delay of a route is the median delay of its trains that left
-  in the last hour or leave in the next half hour with realtime data.
+- The average delay of a route is the weighted median delay of its trains
+  that left in the last hour or leave in the next half hour with realtime
+  data; a train that left counts half as much every 15 minutes, so the
+  latest trains decide.
 """
 
 from __future__ import annotations
@@ -18,7 +20,6 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import date, datetime, timedelta
-from statistics import median
 from typing import Any
 
 from .departures import Departure
@@ -31,6 +32,7 @@ USUAL_MIN_DAYS = 3
 AVERAGE_BEFORE = timedelta(minutes=60)
 AVERAGE_AFTER = timedelta(minutes=30)
 AVERAGE_MIN_TRAINS = 2
+AVERAGE_HALF_LIFE = timedelta(minutes=15)
 
 type History = dict[str, dict[str, Any]]
 type PlatformStats = dict[str, dict[str, str]]
@@ -172,15 +174,27 @@ def usual_platform(
 def average_delay(
     departures: Iterable[Departure], now: datetime
 ) -> tuple[int, int] | None:
-    """Return the median delay (minutes) and the number of trains counted."""
-    delays = [
-        departure.delay
-        for departure in departures
-        if departure.realtime
-        and departure.delay is not None
-        and not departure.cancelled
-        and now - AVERAGE_BEFORE <= departure.expected_departure <= now + AVERAGE_AFTER
-    ]
-    if len(delays) < AVERAGE_MIN_TRAINS:
+    """Return the weighted median delay (minutes) and the trains counted."""
+    weighted: list[tuple[int, float]] = []
+    for departure in departures:
+        if (
+            not departure.realtime
+            or departure.delay is None
+            or departure.cancelled
+            or not now - AVERAGE_BEFORE
+            <= departure.expected_departure
+            <= now + AVERAGE_AFTER
+        ):
+            continue
+        age = max(timedelta(0), now - departure.expected_departure)
+        weighted.append((departure.delay, 0.5 ** (age / AVERAGE_HALF_LIFE)))
+    if len(weighted) < AVERAGE_MIN_TRAINS:
         return None
-    return max(0, round(median(delays) / 60)), len(delays)
+    weighted.sort()
+    half = sum(weight for _delay, weight in weighted) / 2
+    total = 0.0
+    for delay, weight in weighted:
+        total += weight
+        if total >= half:
+            return max(0, round(delay / 60)), len(weighted)
+    raise AssertionError  # pragma: no cover

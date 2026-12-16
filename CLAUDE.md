@@ -19,7 +19,7 @@ build; release every phase as soon as it can be tested.
 | `client.py` | `FeedClient`: every request of one key goes through a `Pacer` (kept in `hass.data`, so it survives reloads) |
 | `static.py` | Pure: extracts the configured routes' trips from the GTFS ZIP into a small `Timetable` dict (no database) |
 | `realtime.py` | Pure: parses trip updates; `estimate_call` gives the delay at one stop (exact or propagated) |
-| `departures.py` | Pure: `TimetableIndex.departures` matches timetable and realtime per trip and service day |
+| `departures.py` | Pure: `TimetableIndex.departures` matches timetable and realtime per trip and service day; `train_calls` gives every stop of a train |
 | `history.py` | Pure: 24 h realtime history of departures, platform statistics (usual platform), a route's average delay |
 | `coordinator.py` | `GtfsCommuteCoordinator`: realtime refresh (keeps the last good feed), fast mode (stored `fast_until`), static check and download, stored state, platform log |
 | `sensor.py` | Next departure per route (subentry); feed status sensors |
@@ -28,7 +28,7 @@ build; release every phase as soon as it can be tested.
 | `notify_plan.py` | Pure: what a person's live notification shows and when it sounds (`plan`), and its iOS / Android `payload` |
 | `notifier.py` | `LiveNotifier`: finds the person's Companion apps, builds the situation from travel and departures, sends and clears; `follow_route` |
 | `switch.py` | Fast refresh switch of a feed (`coordinator.async_start_fast` / `async_stop_fast`) |
-| `services.py` (+ `services.yaml`) | Actions `fast_refresh`, `get_departures` (response only, time window) and `follow_route` |
+| `services.py` (+ `services.yaml`) | Actions `fast_refresh`, `get_departures` (response only, time window), `get_train` (a train's stops) and `follow_route` (a route or one train) |
 | `config_flow.py` | Feed (provider + key, reconfigure), its options (intervals, fast refresh length) and route subentries (stations, departures listed) |
 | `diagnostics.py` | Health, routes, departures, platform log |
 | `frontend_setup.py` | Serves the card (`frontend/`, built, git-ignored) and loads it on every dashboard |
@@ -40,6 +40,7 @@ build; release every phase as soon as it can be tested.
 | --- | --- |
 | `gtfs-commute-card.ts` | The card: full and compact view, fetches the day with `get_departures`, fast refresh while visible |
 | `gtfs-commute-card-editor.ts` | Visual editor (`ha-form`) |
+| `train.ts`, `train-dialog.ts` | Pure rows of a train's stops; the train details dialog (`get_train`, follow this train), appended to the page |
 | `model.ts` | Pure: which rows are shown, "Updated ... ago", line colours |
 | `routes.ts` | Pure: the card's routes and colours, the person's Travel sensor, which route it points to |
 | `i18n.ts` | Card and editor texts, English and Hungarian |

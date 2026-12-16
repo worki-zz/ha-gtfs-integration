@@ -22,14 +22,8 @@ to Low unless a priority is agreed for it.
 
 ## Low priority
 
-### Train details page and follow button
-*Area: Card.* A details page of one train: its timetable from the boarding station (5 stops by default), with the follow button (`gtfs_commute.follow_route`, since 0.6) only there. Design first. *(Kristóf, 2026-12-16)*
-
 ### Location-dependent card
 *Area: Card.* The card shows the route that fits where the user is (for example at home: the morning route; at work: the way back). Planned for 0.5, per person (the logged-in user). *(Kristóf, 2026-12-16)*
-
-### Timetable of the train I am on
-*Area: Data / Card.* While travelling, the remaining stops of the current train with realtime times. The timetable already keeps the full stop list of every route trip, so no data change is needed. *(Kristóf, 2026-12-16)*
 
 ### Leave-by time
 *Area: Data.* Walking time to the station as a route option; a sensor says when to leave for the next train that can still be caught, delays included. *(2026-12-16)*

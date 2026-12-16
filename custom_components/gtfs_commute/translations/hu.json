@@ -199,7 +199,37 @@
         },
         "duration": {
           "name": "Időtartam",
-          "description": "Perc. 0 leállítja a követést."
+          "description": "Perc; üresen 60, vonat követésekor a vonat érkezéséig. 0 leállítja a követést."
+        },
+        "trip_id": {
+          "name": "Vonat",
+          "description": "Először ezt a vonatot (az indulás trip_id-ja) kövesse, utána az útvonalat."
+        },
+        "service_date": {
+          "name": "Forgalmi nap",
+          "description": "A vonat forgalmi napja (ÉÉÉÉHHNN), a vonattal együtt."
+        }
+      }
+    },
+    "get_train": {
+      "name": "Vonat lekérése",
+      "description": "Visszaadja egy vonat összes megállóját valós idejű időkkel és peronokkal, és hogy az útvonal hol száll fel és le.",
+      "fields": {
+        "entity_id": {
+          "name": "Útvonal",
+          "description": "Az útvonal Következő indulás szenzora."
+        },
+        "trip_id": {
+          "name": "Vonat",
+          "description": "Az indulás trip_id-ja."
+        },
+        "service_date": {
+          "name": "Forgalmi nap",
+          "description": "Az indulás service_date értéke (ÉÉÉÉHHNN)."
+        },
+        "person": {
+          "name": "Személy",
+          "description": "Akinek a követését jelzi; üresen a műveletet indító felhasználóé."
         }
       }
     }
@@ -213,6 +243,9 @@
     },
     "person_not_found": {
       "message": "Ehhez a felhasználóhoz nincs személy rendelve. Válassz személyt."
+    },
+    "train_not_found": {
+      "message": "Nincs ilyen vonat ezen az útvonalon mostanában."
     }
   }
 }
