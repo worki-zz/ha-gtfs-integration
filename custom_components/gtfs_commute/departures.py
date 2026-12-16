@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from .realtime import CallEstimate, RealtimeFeed, estimate_call
@@ -41,7 +42,7 @@ class Departure:
     cancelled: bool
     realtime: bool
 
-    def as_attribute(self) -> dict[str, object]:
+    def as_attribute(self) -> dict[str, Any]:
         """Return the departure as a state attribute entry."""
         return {
             "scheduled_departure": self.scheduled_departure.isoformat(),
@@ -85,15 +86,21 @@ class TimetableIndex:
         key: str,
         now: datetime,
         feed: RealtimeFeed | None,
-        count: int,
+        count: int | None,
         lookahead: timedelta,
+        lookback: timedelta = timedelta(0),
     ) -> list[Departure]:
-        """Return the next ``count`` departures of route ``key`` after ``now``."""
+        """Return the departures of route ``key`` around ``now``.
+
+        Trains still to leave (by their expected time) up to ``lookahead``,
+        and those that left within ``lookback``; at most ``count`` of them.
+        """
         route = self.timetable["routes"].get(key)
         if route is None:
             return []
         local_now = now.astimezone(self.tz)
-        earliest = now - MAX_DELAY
+        shown_from = now - lookback
+        earliest = shown_from - MAX_DELAY
         latest = now + lookahead
         # Trips after midnight belong to the previous service day.
         first_day = local_now.date() - timedelta(days=2)
@@ -132,10 +139,10 @@ class TimetableIndex:
                     if departure.cancelled
                     else departure.expected_departure
                 )
-                if shown_until >= now:
+                if shown_until >= shown_from:
                     results.append(departure)
         results.sort(key=lambda d: (d.expected_departure, d.scheduled_departure))
-        return results[:count]
+        return results if count is None else results[:count]
 
     def _departure(
         self,

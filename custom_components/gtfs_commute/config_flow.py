@@ -10,11 +10,15 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    OptionsFlow,
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -28,10 +32,20 @@ import probatio as vol
 from .client import FeedAuthError, FeedClient, FeedHttpError, Pacer
 from .const import (
     CONF_API_KEY,
+    CONF_DEPARTURES,
     CONF_DESTINATION,
+    CONF_FAST_DURATION,
+    CONF_FAST_INTERVAL,
+    CONF_NORMAL_INTERVAL,
     CONF_ORIGIN,
     CONF_PROVIDER,
+    DEFAULT_DEPARTURES,
+    DEFAULT_FAST_DURATION,
+    DEFAULT_FAST_INTERVAL,
+    DEFAULT_NORMAL_INTERVAL,
     DOMAIN,
+    MAX_DEPARTURES,
+    MIN_FAST_INTERVAL,
     SUBENTRY_ROUTE,
 )
 from .providers import PROVIDERS, Provider
@@ -76,6 +90,12 @@ class GtfsCommuteConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add a feed."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Refresh intervals and fast mode."""
+        return GtfsCommuteOptionsFlow()
 
     @classmethod
     @callback
@@ -129,6 +149,48 @@ class GtfsCommuteConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
+def _number(
+    minimum: int, maximum: int, unit: str | None = None, step: int = 1
+) -> NumberSelector:
+    config = NumberSelectorConfig(
+        min=minimum, max=maximum, step=step, mode=NumberSelectorMode.BOX
+    )
+    if unit is not None:
+        config["unit_of_measurement"] = unit
+    return NumberSelector(config)
+
+
+class GtfsCommuteOptionsFlow(OptionsFlow):
+    """Refresh intervals of a feed and the length of fast mode."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show the options."""
+        if user_input is not None:
+            return self.async_create_entry(
+                data={key: int(value) for key, value in user_input.items()}
+            )
+        options = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_NORMAL_INTERVAL,
+                    default=options.get(CONF_NORMAL_INTERVAL, DEFAULT_NORMAL_INTERVAL),
+                ): _number(1, 60, "min"),
+                vol.Required(
+                    CONF_FAST_INTERVAL,
+                    default=options.get(CONF_FAST_INTERVAL, DEFAULT_FAST_INTERVAL),
+                ): _number(MIN_FAST_INTERVAL, 300, "s"),
+                vol.Required(
+                    CONF_FAST_DURATION,
+                    default=options.get(CONF_FAST_DURATION, DEFAULT_FAST_DURATION),
+                ): _number(5, 720, "min"),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
+
+
 class RouteSubentryFlow(ConfigSubentryFlow):
     """Add or change a route: from one station to another."""
 
@@ -168,6 +230,9 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     data = {
                         CONF_ORIGIN: origin_name,
                         CONF_DESTINATION: destination_name,
+                        CONF_DEPARTURES: int(
+                            user_input.get(CONF_DEPARTURES, DEFAULT_DEPARTURES)
+                        ),
                     }
                     title = f"{origin_name} → {destination_name}"
                     if step_id == "reconfigure":
@@ -191,6 +256,10 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     CONF_DESTINATION,
                     default=defaults.get(CONF_DESTINATION, vol.UNDEFINED),
                 ): station_field,
+                vol.Required(
+                    CONF_DEPARTURES,
+                    default=defaults.get(CONF_DEPARTURES, DEFAULT_DEPARTURES),
+                ): _number(1, MAX_DEPARTURES),
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

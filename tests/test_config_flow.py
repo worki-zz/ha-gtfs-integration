@@ -5,7 +5,7 @@ from __future__ import annotations
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
@@ -121,7 +121,11 @@ async def test_add_route_checks_station_names(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     # The name is stored as the timetable writes it.
-    assert result["data"] == {"origin": "Budapest-Déli", "destination": "Biatorbágy"}
+    assert result["data"] == {
+        "origin": "Budapest-Déli",
+        "destination": "Biatorbágy",
+        "departures": 5,
+    }
     assert result["title"] == "Budapest-Déli → Biatorbágy"
     await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -153,3 +157,46 @@ async def test_change_route(hass: HomeAssistant, config_entry: MockConfigEntry) 
     assert result["reason"] == "reconfigure_successful"
     changed = config_entry.subentries[subentry.subentry_id]
     assert changed.title == "Biatorbágy → Budapest-Déli"
+
+
+async def test_route_departures_count(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"origin": "Biatorbágy", "destination": "Budapest-Déli", "departures": 8},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["departures"] == 8
+
+
+async def test_options(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"normal_interval": 10, "fast_interval": 30.0, "fast_duration": 45},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options == {
+        "normal_interval": 10,
+        "fast_interval": 30,
+        "fast_duration": 45,
+    }
+
+
+async def test_options_fast_interval_minimum(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {"normal_interval": 5, "fast_interval": 10, "fast_duration": 60},
+        )
