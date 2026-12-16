@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Card: the train you follow is highlighted in the list too (*Following*), like the train you are on; the Travel sensor has a `following` attribute.
+- Train details: when the train is at one of the hidden earlier stops, it is shown between *N earlier stops* and the first stop shown.
+- Train details: the *Hide earlier stops* and *Fewer stops* toggles show only the chevron, without a rail.
+
 ## 0.8.0
 
 Train details.

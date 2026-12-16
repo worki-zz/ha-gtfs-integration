@@ -209,7 +209,7 @@ async def test_get_train_and_follow_it(
 ) -> None:
     calls = _phone(hass, "iOS")
     _person(hass, 47.6, 18.5)
-    await _setup(hass, config_entry, {})
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
     coordinator = config_entry.runtime_data
     route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
     second = coordinator.departures[route.subentry_id][1]
@@ -247,3 +247,6 @@ async def test_get_train_and_follow_it(
     )
     assert result is not None
     assert result["following"] == "train"
+    travel = hass.states.get("sensor.mav_travel_kristof")
+    assert travel is not None
+    assert travel.attributes["following"] == train

@@ -29,6 +29,8 @@ export interface ToggleItem {
   count: number;
   /** The rail around the toggle is travelled. */
   travelled: boolean;
+  /** The train is at one of the hidden stops: shown below the toggle. */
+  trainHere: boolean;
 }
 
 export type Item = StopItem | ToggleItem;
@@ -103,23 +105,41 @@ export function trainItems(
 
   const items: Item[] = [];
   if (first > 0) {
-    items.push({ kind: "toggle", toggle: "earlier", count: first, travelled: travelled(first - 1) });
+    items.push({
+      kind: "toggle",
+      toggle: "earlier",
+      count: first,
+      travelled: position >= 0,
+      trainHere: position >= 0 && position < first,
+    });
   } else if (expanded.earlier && defaultFirst > 0) {
-    items.push({ kind: "toggle", toggle: "hide_earlier", count: 0, travelled: false });
+    items.push({ kind: "toggle", toggle: "hide_earlier", count: 0, travelled: false, trainHere: false });
   }
   for (let index = first; index <= last; index++) {
     if (collapse && index > board && index < alight) {
       if (index === board + 1) {
-        items.push({ kind: "toggle", toggle: "middle", count: between, travelled: travelled(board) });
+        items.push({
+          kind: "toggle",
+          toggle: "middle",
+          count: between,
+          travelled: travelled(board),
+          trainHere: position > board && position < alight - 1,
+        });
       }
       continue;
     }
     items.push(stopItem(index));
   }
   if (last < lastIndex) {
-    items.push({ kind: "toggle", toggle: "more", count: lastIndex - last, travelled: travelled(last) });
+    items.push({
+      kind: "toggle",
+      toggle: "more",
+      count: lastIndex - last,
+      travelled: travelled(last),
+      trainHere: false,
+    });
   } else if (expanded.more && alight < lastIndex) {
-    items.push({ kind: "toggle", toggle: "fewer", count: 0, travelled: false });
+    items.push({ kind: "toggle", toggle: "fewer", count: 0, travelled: false, trainHere: false });
   }
   return items;
 }
