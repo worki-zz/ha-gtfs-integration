@@ -162,6 +162,7 @@ class NextDepartureSensor(_Base):
             "realtime_updated",
             "fast_refresh_until",
             "normal_interval",
+            "average_delay_trains",
         }
     )
 
@@ -209,6 +210,10 @@ class NextDepartureSensor(_Base):
             "fast_refresh_until": _iso(coordinator.fast_until),
             "normal_interval": round(coordinator.normal_interval.total_seconds() / 60),
         }
+        # Median delay of the route's trains around now (last hour, next 30 min).
+        average = coordinator.averages.get(self._subentry_id)
+        attributes["average_delay"] = average[0] if average else None
+        attributes["average_delay_trains"] = average[1] if average else 0
         timetable = coordinator.state.timetable
         if timetable is not None:
             route = timetable["routes"].get(route_key(self._origin, self._destination))

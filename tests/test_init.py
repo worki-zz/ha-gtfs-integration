@@ -218,3 +218,26 @@ async def test_remove_entry_deletes_files(
     await hass.config_entries.async_remove(config_entry.entry_id)
     await hass.async_block_till_done()
     assert not zip_path.exists()
+
+
+async def test_history_and_average_delay(
+    hass: HomeAssistant, feed_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    await _setup(hass, config_entry)
+    coordinator = config_entry.runtime_data
+    assert coordinator.history
+    state = hass.states.get(
+        next(
+            s
+            for s in _route_sensors(hass, config_entry)
+            if "biatorbagy_budapest_kelenfold" in s
+        )
+    )
+    assert state is not None
+    assert "usual_platform" in state.attributes["departures"][0]
+    assert "average_delay" in state.attributes
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    average = coordinator.averages[route.subentry_id]
+    assert average is not None
+    assert average[1] >= 2
+    assert state.attributes["average_delay"] == average[0]

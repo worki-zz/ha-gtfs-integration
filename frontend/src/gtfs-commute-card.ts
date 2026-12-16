@@ -422,6 +422,8 @@ class GtfsCommuteCard extends LitElement {
       : stale
         ? t(`not_updated_${updated.unit}`, { n: updated.n })
         : t(`updated_${updated.unit}`, { n: updated.n });
+    const average = attributes.average_delay as number | null | undefined;
+    const averageDelay = typeof average === "number" && average >= 1 ? average : 0;
     const rows = [...selection.past, ...selection.upcoming];
     const items = this._items();
     const color = routeColor(items, this._index);
@@ -461,7 +463,11 @@ class GtfsCommuteCard extends LitElement {
                     ></ha-icon>`
                   : nothing}
               </div>
-              ${stale ? html`<div class="subtitle stale">${updatedText}</div>` : nothing}
+              ${stale
+                ? html`<div class="subtitle stale">${updatedText}</div>`
+                : averageDelay
+                  ? html`<div class="subtitle average">${t("average_delay", { n: averageDelay })}</div>`
+                  : nothing}
             </div>
           </div>
           ${fast
@@ -575,14 +581,18 @@ class GtfsCommuteCard extends LitElement {
     const t = translator(this.hass);
     const departure = row.departure;
     if (departure.cancelled) return html`<span class="cancelled">${t("cancelled")}</span>`;
-    const kind = !departure.platform
+    // Without a platform from the provider: the usual one, in plain colours.
+    const shown = departure.platform ?? departure.usual_platform ?? null;
+    const kind = !shown
       ? "none"
       : row.departed
         ? "departed"
-        : departure.platform_changed
-          ? "changed"
-          : "realtime";
-    return html`<span class="platform ${kind}">${departure.platform ?? ""}</span>`;
+        : !departure.platform
+          ? "usual"
+          : departure.platform_changed
+            ? "changed"
+            : "realtime";
+    return html`<span class="platform ${kind}">${shown ?? ""}</span>`;
   }
 
   private _timeClass(row: Row): string {
@@ -752,7 +762,8 @@ class GtfsCommuteCard extends LitElement {
       margin-top: 2px;
       color: var(--secondary-text-color);
     }
-    .subtitle.stale {
+    .subtitle.stale,
+    .subtitle.average {
       color: var(--error-color);
     }
     .refresh,

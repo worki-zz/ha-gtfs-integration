@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+History and statistics.
+
+### Added
+
+- **24 hour realtime history**: a departed train keeps its last delay, platform and cancellation for a day, also over a restart (stored apart from the timetable).
+- **Usual platform**: per station and train number, the platform of each day of the last 30 days; one used on at least 90% of the days (3 days at least) is the train's `usual_platform`. The card shows it in plain colours until the provider assigns one.
+- **Average delay of a route**: `average_delay` on the route sensor, the median delay of the route's trains in the last hour and the next 30 minutes (at least 2 trains). The card header shows it from 1 minute (*Avg. delay +4 min*).
+
 ## 0.6.0
 
 Live train notifications.

@@ -48,6 +48,9 @@ async def async_get_config_entry_diagnostics(
             for subentry_id, departures in coordinator.departures.items()
         },
         "platform_log": coordinator.state.platform_log,
+        "history": len(coordinator.history),
+        "platform_stats": coordinator.platform_stats,
+        "average_delay": coordinator.averages,
         # Travel states without positions.
         "travel": {
             person: {

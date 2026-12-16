@@ -41,11 +41,19 @@ default, set per route):
 | `train`, `line`, `color`, `text_color`, `headsign` | For example `4425 személyvonat`, `S12`, `00A0E3`, `FFFFFF`, `Budapest-Déli` |
 | `platform` | When the provider has assigned it |
 | `platform_changed` | The platform differs from the one first given |
+| `usual_platform` | The platform this train (same number, same station) left from on at least 90% of the last 30 days, with at least 3 days known |
 | `cancelled`, `realtime` | |
 | `trip_id`, `service_date` | Identify the train |
 
 The sensor also has `realtime_status`, `realtime_updated`,
-`fast_refresh_until` and `normal_interval` of its feed, for the card.
+`fast_refresh_until` and `normal_interval` of its feed, for the card, and
+`average_delay`: the median delay (minutes) of the route's trains, every
+line, that left in the last hour or leave in the next 30 minutes with
+realtime data (`null` with fewer than 2 such trains; `average_delay_trains`
+says how many).
+
+A train keeps its last realtime state (delay, platform, cancellation) for 24
+hours after it left, also over a restart, so departed trains still show it.
 
 Per feed: **Fast refresh** switch, a **Travel** sensor per followed person
 (see below), and (diagnostic) **Realtime status**,
@@ -131,6 +139,11 @@ fast_while_visible: true  # keep fast refresh on while the card is on screen
 refresh_button: true      # top right: start or stop fast refresh
 compact: false            # only the next train
 ```
+
+The header shows the route's average delay (*Avg. delay +4 min*) when it is
+at least a minute. Before the provider assigns a platform, the train's usual
+platform is shown in plain colours (green: from realtime data, amber:
+changed).
 
 Colours come from the Home Assistant theme, except the line badge, which uses
 the line's colours from the timetable. In the footer **Later** shows more

@@ -20,6 +20,7 @@ build; release every phase as soon as it can be tested.
 | `static.py` | Pure: extracts the configured routes' trips from the GTFS ZIP into a small `Timetable` dict (no database) |
 | `realtime.py` | Pure: parses trip updates; `estimate_call` gives the delay at one stop (exact or propagated) |
 | `departures.py` | Pure: `TimetableIndex.departures` matches timetable and realtime per trip and service day |
+| `history.py` | Pure: 24 h realtime history of departures, platform statistics (usual platform), a route's average delay |
 | `coordinator.py` | `GtfsCommuteCoordinator`: realtime refresh (keeps the last good feed), fast mode (stored `fast_until`), static check and download, stored state, platform log |
 | `sensor.py` | Next departure per route (subentry); feed status sensors |
 | `travel.py` | Pure: a person's travel state machine (`step` on a position, `expire` as time passes) |

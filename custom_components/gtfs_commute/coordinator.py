@@ -46,6 +46,19 @@ from .const import (
     SUBENTRY_ROUTE,
 )
 from .departures import Departure, TimetableIndex
+from .history import (
+    AVERAGE_AFTER,
+    AVERAGE_BEFORE,
+    History,
+    PlatformStats,
+    average_delay,
+    overlay,
+    prune,
+    prune_platforms,
+    record,
+    record_platforms,
+    usual_platform,
+)
 from .realtime import RealtimeFeed, RealtimeFeedError, parse_trip_updates
 
 if TYPE_CHECKING:
@@ -188,6 +201,15 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         )
         self._zip_path = Path(hass.config.path(DATA_FOLDER, f"{entry.entry_id}.zip"))
         self._platform_seen: dict[str, dict[str, Any]] = {}
+        # Realtime history of departures and platform statistics, stored
+        # apart from the timetable because they change with every refresh.
+        self._history_store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.history"
+        )
+        self.history: History = {}
+        self.platform_stats: PlatformStats = {}
+        # Route -> (median delay in minutes, trains counted), if enough data.
+        self.averages: dict[str, tuple[int, int] | None] = {}
         self.tracker: TravelTracker | None = None
         self.notifier: LiveNotifier | None = None
 
@@ -207,6 +229,9 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         )
         for item in self.state.platform_log:
             self._platform_seen[item["key"]] = item
+        stored = await self._history_store.async_load() or {}
+        self.history = dict(stored.get("departures", {}))
+        self.platform_stats = dict(stored.get("platforms", {}))
         timetable = self.state.timetable
         if timetable is not None and timetable.get("format") == TIMETABLE_FORMAT:
             self.index = TimetableIndex(timetable)
@@ -221,6 +246,12 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             "platform_log": self.state.platform_log,
             "fast_until": self.state.fast_until,
         }
+
+    def _save_history(self) -> None:
+        self._history_store.async_delay_save(
+            lambda: {"departures": self.history, "platforms": self.platform_stats},
+            120,
+        )
 
     def _save(self, delay: float = 0) -> None:
         if delay:
@@ -454,15 +485,32 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             self.departures = {}
             return
         now = dt_util.utcnow()
+        index = self.index
+        changed = False
+        for route in self.routes:
+            recent = index.departures(
+                route.key, now, feed, None, AVERAGE_AFTER, AVERAGE_BEFORE
+            )
+            changed |= record(self.history, recent, route.origin)
+            changed |= record_platforms(
+                self.platform_stats, recent, route.origin, index.tz
+            )
+            self.averages[route.subentry_id] = average_delay(
+                overlay(self.history, recent, route.origin, now), now
+            )
+        changed |= prune(self.history, now)
+        changed |= prune_platforms(self.platform_stats, now.astimezone(index.tz).date())
+        if changed:
+            self._save_history()
         self.departures = {
-            route.subentry_id: self.index.departures(
-                route.key, now, feed, route.count, LOOKAHEAD
+            route.subentry_id: self._decorate(
+                route,
+                index.departures(route.key, now, feed, route.count, LOOKAHEAD),
+                now,
             )
             for route in self.routes
         }
         self._log_platforms(now)
-        for route in self.routes:
-            self._mark_platform_changes(route, self.departures[route.subentry_id])
 
     def departures_window(
         self, subentry_id: str, before: timedelta, after: timedelta
@@ -471,9 +519,22 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         route = next((r for r in self.routes if r.subentry_id == subentry_id), None)
         if route is None or self.index is None:
             return []
+        now = dt_util.utcnow()
         departures = self.index.departures(
-            route.key, dt_util.utcnow(), self.data, None, after, before
+            route.key, now, self.data, None, after, before
         )
+        return self._decorate(route, departures, now)
+
+    def _decorate(
+        self, route: RouteConfig, departures: list[Departure], now: datetime
+    ) -> list[Departure]:
+        """Add the history, the usual platform and platform changes."""
+        assert self.index is not None
+        departures = overlay(self.history, departures, route.origin, now)
+        for departure in departures:
+            departure.usual_platform = usual_platform(
+                self.platform_stats, departure, route.origin, self.index.tz
+            )
         self._mark_platform_changes(route, departures)
         return departures
 
