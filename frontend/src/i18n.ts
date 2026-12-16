@@ -2,9 +2,12 @@
 import type { HomeAssistant } from "./types";
 
 const EN = {
-  updated_sec: "Updated {n} sec ago",
-  updated_min: "Updated {n} min ago",
-  updated_hour: "Updated {n} h ago",
+  updated_sec: "{n} sec ago",
+  updated_min: "{n} min ago",
+  updated_hour: "{n} h ago",
+  not_updated_sec: "Not updated for {n} sec",
+  not_updated_min: "Not updated for {n} min",
+  not_updated_hour: "Not updated for {n} h",
   waiting: "Waiting for realtime data",
   departed: "Departed {n} min ago",
   departed_now: "Departed",
@@ -43,9 +46,12 @@ const EN = {
 type Key = keyof typeof EN;
 
 const HU: Record<Key, string> = {
-  updated_sec: "{n} mp-e frissült",
-  updated_min: "{n} perce frissült",
-  updated_hour: "{n} órája frissült",
+  updated_sec: "{n} mp-e",
+  updated_min: "{n} perce",
+  updated_hour: "{n} órája",
+  not_updated_sec: "Nem frissült {n} mp-e",
+  not_updated_min: "Nem frissült {n} perce",
+  not_updated_hour: "Nem frissült {n} órája",
   waiting: "Valós idejű adatra vár",
   departed: "{n} perce elment",
   departed_now: "Elment",

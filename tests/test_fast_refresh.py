@@ -243,6 +243,7 @@ async def test_fast_refresh_of_a_route_extend_and_stop(
     assert route.attributes["fast_refresh_until"] == "2026-12-16T11:48:56+00:00"
     assert route.attributes["realtime_status"] == "ok"
     assert route.attributes["realtime_updated"] is not None
+    assert route.attributes["normal_interval"] == 5
 
     # The card keeps it on while visible: a shorter extend does not shorten it.
     calls = _rt_calls(feed_mock)

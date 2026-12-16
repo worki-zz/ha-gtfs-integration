@@ -44,8 +44,8 @@ default, set per route):
 | `cancelled`, `realtime` | |
 | `trip_id`, `service_date` | Identify the train |
 
-The sensor also has `realtime_status`, `realtime_updated` and
-`fast_refresh_until` of its feed, for the card.
+The sensor also has `realtime_status`, `realtime_updated`,
+`fast_refresh_until` and `normal_interval` of its feed, for the card.
 
 Per feed: **Fast refresh** switch, and (diagnostic) **Realtime status**,
 **Realtime updated**, **Timetable published**.
