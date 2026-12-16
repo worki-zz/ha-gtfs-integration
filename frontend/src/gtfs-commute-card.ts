@@ -312,7 +312,9 @@ class GtfsCommuteCard extends LitElement {
         <div class="footer">
           <button class="more" @click=${this._more}>${t("more")}</button>
           ${this._pastSteps || this._extra
-            ? html`<button class="more" @click=${this._less}>${t("less")}</button>`
+            ? html`<button class="reset" title=${t("less")} aria-label=${t("less")} @click=${this._less}>
+                <ha-icon icon="mdi:restore"></ha-icon>
+              </button>`
             : nothing}
         </div>
       </ha-card>
@@ -482,6 +484,15 @@ class GtfsCommuteCard extends LitElement {
       height: 40px;
       border-radius: 20px;
       flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--secondary-text-color);
+    }
+    .reset {
+      width: 40px;
+      height: 40px;
+      border-radius: 20px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -659,7 +670,10 @@ class GtfsCommuteCard extends LitElement {
     .footer {
       display: flex;
       justify-content: space-between;
-      padding: 4px 16px 8px;
+      align-items: center;
+      padding: 4px 8px 4px 16px;
+      min-height: 48px;
+      box-sizing: border-box;
       border-top: 1px solid var(--divider-color);
     }
     .more {

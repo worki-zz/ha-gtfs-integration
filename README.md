@@ -78,7 +78,7 @@ compact: false            # only the next train
 
 Colours come from the Home Assistant theme, except the line badge, which uses
 the line's colours from the timetable. **More** shows more trains with each
-tap, **Less** goes back.
+tap; the grey reset button goes back to the default list.
 
 ## Actions
 
