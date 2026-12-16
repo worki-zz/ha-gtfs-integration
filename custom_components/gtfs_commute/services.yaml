@@ -47,3 +47,25 @@ get_departures:
           max: 2880
           unit_of_measurement: min
           mode: box
+
+follow_route:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: gtfs_commute
+          domain: sensor
+          device_class: timestamp
+    person:
+      selector:
+        entity:
+          domain: person
+    duration:
+      default: 60
+      selector:
+        number:
+          min: 0
+          max: 720
+          unit_of_measurement: min
+          mode: box

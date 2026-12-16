@@ -24,8 +24,10 @@ build; release every phase as soon as it can be tested.
 | `sensor.py` | Next departure per route (subentry); feed status sensors |
 | `travel.py` | Pure: a person's travel state machine (`step` on a position, `expire` as time passes) |
 | `tracker.py` | `TravelTracker`: follows the feed's `person` entities, keeps fast refresh on while anyone travels |
+| `notify_plan.py` | Pure: what a person's live notification shows and when it sounds (`plan`), and its iOS / Android `payload` |
+| `notifier.py` | `LiveNotifier`: finds the person's Companion apps, builds the situation from travel and departures, sends and clears; `follow_route` |
 | `switch.py` | Fast refresh switch of a feed (`coordinator.async_start_fast` / `async_stop_fast`) |
-| `services.py` (+ `services.yaml`) | Actions `fast_refresh` and `get_departures` (response only, time window) |
+| `services.py` (+ `services.yaml`) | Actions `fast_refresh`, `get_departures` (response only, time window) and `follow_route` |
 | `config_flow.py` | Feed (provider + key, reconfigure), its options (intervals, fast refresh length) and route subentries (stations, departures listed) |
 | `diagnostics.py` | Health, routes, departures, platform log |
 | `frontend_setup.py` | Serves the card (`frontend/`, built, git-ignored) and loads it on every dashboard |

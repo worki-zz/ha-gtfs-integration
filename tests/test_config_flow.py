@@ -127,6 +127,8 @@ async def test_add_route_checks_station_names(
         "departures": 5,
         "station_radius": 500,
         "approach_radius": 3000,
+        "delay_threshold": 2,
+        "missed_buffer": 2,
     }
     assert result["title"] == "Budapest-Déli → Biatorbágy"
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -190,6 +192,7 @@ async def test_options(hass: HomeAssistant, config_entry: MockConfigEntry) -> No
         "fast_interval": 30,
         "fast_duration": 45,
         "persons": [],
+        "notify_persons": [],
     }
 
 

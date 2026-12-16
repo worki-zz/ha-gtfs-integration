@@ -1,0 +1,349 @@
+"""Sends the live train notifications of a feed to people's phones."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+import logging
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util, slugify
+
+from .departures import Departure
+from .notify_plan import (
+    STATION,
+    TRAIN,
+    WAY,
+    Clear,
+    Memory,
+    Notification,
+    RideView,
+    Situation,
+    TrainView,
+    payload,
+    plan,
+)
+from .travel import APPROACHING, AT_STATION, ON_TRAIN
+
+if TYPE_CHECKING:
+    from .coordinator import GtfsCommuteCoordinator, RouteConfig
+
+_LOGGER = logging.getLogger(__name__)
+
+# Realtime data older than the normal interval plus this is not live (as on
+# the card).
+LIVE_GRACE = timedelta(minutes=1)
+# Trains looked at before boarding.
+WAIT_BEFORE = timedelta(hours=1)
+WAIT_AFTER = timedelta(hours=6)
+# The train a person is on is looked for this far back and ahead.
+RIDE_BEFORE = timedelta(hours=6)
+RIDE_AFTER = timedelta(hours=1)
+
+
+@dataclass(slots=True, frozen=True)
+class Phone:
+    """A Companion app that can show live notifications."""
+
+    service: str  # notify service, without the domain
+    android: bool
+
+
+def phones_of(hass: HomeAssistant, person: str) -> list[Phone]:
+    """Return the Companion apps of a person (its mobile_app trackers)."""
+    state = hass.states.get(person)
+    if state is None:
+        return []
+    registry = er.async_get(hass)
+    phones: list[Phone] = []
+    for tracker in state.attributes.get("device_trackers") or []:
+        entry = registry.async_get(tracker)
+        if entry is None or entry.platform != "mobile_app" or not entry.config_entry_id:
+            continue
+        config_entry = hass.config_entries.async_get_entry(entry.config_entry_id)
+        if config_entry is None:
+            continue
+        name = config_entry.data.get("device_name")
+        if not name:
+            continue
+        service = f"mobile_app_{slugify(name)}"
+        if not hass.services.has_service("notify", service):
+            continue
+        os_name = str(config_entry.data.get("os_name", ""))
+        phone = Phone(service, "android" in os_name.casefold())
+        if phone not in phones:
+            phones.append(phone)
+    return phones
+
+
+def _minutes(seconds: int | None) -> int:
+    return max(0, round((seconds or 0) / 60))
+
+
+def _key(departure: Departure) -> str:
+    return f"{departure.trip_id}|{departure.service_date}"
+
+
+class LiveNotifier:
+    """Live notifications of the people of one feed."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        coordinator: GtfsCommuteCoordinator,
+        persons: list[str],
+        path: str | None,
+    ) -> None:
+        """Set up the notifier (call ``async_start`` to begin)."""
+        self.hass = hass
+        self.coordinator = coordinator
+        self.persons = persons
+        self.path = path or None
+        self.memory: dict[str, Memory] = {}
+        # person -> (route, until): followed without being near the station.
+        self.follows: dict[str, tuple[str, datetime]] = {}
+        # Followed people who boarded: their ride is shown to the end.
+        self.riding: set[str] = set()
+
+    @callback
+    def async_start(self) -> CALLBACK_TYPE:
+        """Follow travel states and departures; returns the stop function."""
+        removers = [self.coordinator.async_add_listener(self.async_update)]
+        if self.coordinator.tracker is not None:
+            removers.append(
+                self.coordinator.tracker.async_add_listener(self.async_update)
+            )
+        self.async_update()
+
+        def stop() -> None:
+            for remove in removers:
+                remove()
+
+        return stop
+
+    @callback
+    def async_follow(self, person: str, route: str, minutes: int) -> None:
+        """Send live notifications of a route to a person for a while."""
+        if minutes <= 0:
+            self.follows.pop(person, None)
+        else:
+            self.follows[person] = (
+                route,
+                dt_util.utcnow() + timedelta(minutes=minutes),
+            )
+        self.async_update()
+
+    def is_live(self, now: datetime) -> bool:
+        """Return whether the realtime data is fresh."""
+        last = self.coordinator.health.rt_last_success
+        return (
+            last is not None
+            and now - last <= self.coordinator.normal_interval + LIVE_GRACE
+        )
+
+    @callback
+    def async_update(self) -> None:
+        """Send what changed for each person."""
+        now = dt_util.utcnow()
+        for person, (_route, until) in list(self.follows.items()):
+            if until <= now:
+                del self.follows[person]
+        for person in dict.fromkeys(
+            [*self.persons, *self.follows, *self.riding, *self.memory]
+        ):
+            memory = self.memory.setdefault(person, Memory())
+            try:
+                situation = self.situation(person, now, memory)
+            except Exception:
+                _LOGGER.exception("Live notification of %s failed", person)
+                continue
+            items = plan(situation, memory)
+            if items:
+                self._send(person, items)
+            if situation is None and memory.tag is None:
+                self.memory.pop(person, None)
+
+    def _route(self, route_id: str | None) -> RouteConfig | None:
+        return next(
+            (r for r in self.coordinator.routes if r.subentry_id == route_id), None
+        )
+
+    def situation(self, person: str, now: datetime, memory: Memory) -> Situation | None:
+        """Return what a person is doing, if it needs a notification."""
+        tracker = self.coordinator.tracker
+        travel = tracker.states.get(person) if tracker is not None else None
+        live = self.is_live(now)
+        notifying = person in self.persons
+        if travel is not None and travel.state == ON_TRAIN and travel.train:
+            if person in self.follows:
+                # A followed route ends when boarding; the ride is still shown.
+                del self.follows[person]
+                self.riding.add(person)
+            route = self._route(travel.train.route)
+            if route is None or not (notifying or person in self.riding):
+                return None
+            return self._ride(person, route, travel.train.key, now, live)
+        self.riding.discard(person)
+        if (
+            notifying
+            and travel is not None
+            and travel.state in (APPROACHING, AT_STATION)
+            and travel.route
+        ):
+            route = self._route(travel.route)
+            phase = STATION if travel.state == AT_STATION else WAY
+        elif person in self.follows:
+            route = self._route(self.follows[person][0])
+            phase = WAY
+        else:
+            return None
+        if route is None:
+            return None
+        return self._waiting(person, route, phase, now, live, memory)
+
+    def _base(
+        self, person: str, route: RouteConfig, phase: str, now: datetime, live: bool
+    ) -> Situation:
+        return Situation(
+            person=person.split(".", 1)[-1],
+            route=route.subentry_id,
+            phase=phase,
+            origin=route.origin,
+            destination=route.destination,
+            live=live,
+            now=now,
+            delay_threshold=route.delay_threshold,
+        )
+
+    def _waiting(
+        self,
+        person: str,
+        route: RouteConfig,
+        phase: str,
+        now: datetime,
+        live: bool,
+        memory: Memory,
+    ) -> Situation | None:
+        departures = self.coordinator.departures_window(
+            route.subentry_id, WAIT_BEFORE, WAIT_AFTER
+        )
+        buffer = timedelta(minutes=route.missed_buffer)
+
+        def leaves(departure: Departure) -> datetime:
+            if departure.cancelled or not live:
+                return departure.scheduled_departure
+            return departure.expected_departure
+
+        def waiting_for(departure: Departure) -> bool:
+            if leaves(departure) + buffer < now:
+                return False  # left, or missed
+            if departure.cancelled and live:
+                # Only the train already shown, and only at the station.
+                return phase == STATION and _key(departure) == memory.train
+            return True
+
+        trains = sorted(
+            (d for d in departures if waiting_for(d)),
+            key=lambda d: (leaves(d), d.scheduled_departure),
+        )
+        if not trains:
+            return None
+        train = trains[0]
+        following = next((d for d in trains[1:] if not (live and d.cancelled)), None)
+        return replace(
+            self._base(person, route, phase, now, live),
+            train=TrainView(
+                key=_key(train),
+                line=train.line or train.train,
+                departure=dt_util.as_local(leaves(train)),
+                delay=_minutes(train.delay) if live else 0,
+                platform=train.platform if live else None,
+                platform_changed=train.platform_changed if live else False,
+                cancelled=train.cancelled if live else False,
+            ),
+            next_departure=(dt_util.as_local(leaves(following)) if following else None),
+        )
+
+    def _ride(
+        self, person: str, route: RouteConfig, key: str, now: datetime, live: bool
+    ) -> Situation | None:
+        departure = next(
+            (
+                d
+                for d in self.coordinator.departures_window(
+                    route.subentry_id, RIDE_BEFORE, RIDE_AFTER
+                )
+                if _key(d) == key
+            ),
+            None,
+        )
+        if departure is None:
+            return None
+        index = self.coordinator.index
+        calls = (
+            index.calls(departure, self.coordinator.data if live else None)
+            if index is not None
+            else []
+        )
+        leaves = departure.expected_departure if live else departure.scheduled_departure
+        arrives = departure.expected_arrival if live else departure.scheduled_arrival
+        next_stop = next((name for name, time in calls if time > now), None)
+        return replace(
+            self._base(person, route, TRAIN, now, live),
+            ride=RideView(
+                key=key,
+                line=departure.line or departure.train,
+                arrival=dt_util.as_local(arrives),
+                delay=_minutes(departure.arrival_delay) if live else 0,
+                next_stop=next_stop,
+                progress=int((now - leaves).total_seconds() // 60),
+                progress_max=int((arrives - leaves).total_seconds() // 60),
+            ),
+        )
+
+    @callback
+    def _send(self, person: str, items: list[Notification | Clear]) -> None:
+        phones = phones_of(self.hass, person)
+        if not phones:
+            _LOGGER.debug("%s has no Companion app for live notifications", person)
+            return
+        for item in items:
+            for phone in phones:
+                self.coordinator.config_entry.async_create_background_task(
+                    self.hass,
+                    self._call(phone, payload(item, phone.android, self.path)),
+                    f"gtfs_commute live notification {phone.service}",
+                )
+
+    async def _call(self, phone: Phone, data: dict[str, Any]) -> None:
+        try:
+            await self.hass.services.async_call(
+                "notify", phone.service, data, blocking=True
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Live notification to %s failed: %s", phone.service, err)
+
+    def diagnostics(self) -> dict[str, Any]:
+        """Return the state of the notifications (no device names)."""
+        return {
+            "persons": self.persons,
+            "path": bool(self.path),
+            "follows": {
+                person: {"route": route, "until": until.isoformat()}
+                for person, (route, until) in self.follows.items()
+            },
+            "items": {
+                person: {"tag": memory.tag, "phase": memory.phase}
+                for person, memory in self.memory.items()
+            },
+            "phones": {
+                person: [
+                    "android" if phone.android else "ios"
+                    for phone in phones_of(self.hass, person)
+                ]
+                for person in dict.fromkeys([*self.persons, *self.follows])
+            },
+        }

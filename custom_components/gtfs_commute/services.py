@@ -22,8 +22,11 @@ from .const import (
     ATTR_CONFIG_ENTRY_ID,
     ATTR_DURATION,
     ATTR_EXTEND,
+    ATTR_PERSON,
+    DEFAULT_FOLLOW_DURATION,
     DOMAIN,
     SERVICE_FAST_REFRESH,
+    SERVICE_FOLLOW_ROUTE,
     SERVICE_GET_DEPARTURES,
 )
 from .coordinator import GtfsCommuteCoordinator
@@ -46,6 +49,16 @@ GET_DEPARTURES_SCHEMA = vol.Schema(
         ),
         vol.Optional(ATTR_AFTER, default=1440): vol.All(
             vol.Coerce(int), vol.Range(0, 2880)
+        ),
+    }
+)
+
+FOLLOW_ROUTE_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional(ATTR_PERSON): cv.entity_domain("person"),
+        vol.Optional(ATTR_DURATION, default=DEFAULT_FOLLOW_DURATION): vol.All(
+            vol.Coerce(int), vol.Range(0, 720)
         ),
     }
 )
@@ -116,6 +129,30 @@ def async_setup_services(hass: HomeAssistant) -> None:
         )
         return {"departures": [departure.as_attribute() for departure in departures]}
 
+    def person_of(call: ServiceCall) -> str:
+        """Return the person of the call: given, or the calling user's."""
+        if ATTR_PERSON in call.data:
+            return str(call.data[ATTR_PERSON])
+        user_id = call.context.user_id
+        for state in hass.states.async_all("person"):
+            if user_id and state.attributes.get("user_id") == user_id:
+                return state.entity_id
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="person_not_found"
+        )
+
+    async def follow_route(call: ServiceCall) -> None:
+        coordinator, subentry_id = route_of(call.data["entity_id"])
+        person = person_of(call)
+        minutes: int = call.data[ATTR_DURATION]
+        if coordinator.notifier is not None:
+            coordinator.notifier.async_follow(person, subentry_id, minutes)
+        if minutes:
+            await coordinator.async_start_fast(timedelta(minutes=minutes), extend=True)
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_FOLLOW_ROUTE, follow_route, schema=FOLLOW_ROUTE_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_FAST_REFRESH, fast_refresh, schema=FAST_REFRESH_SCHEMA
     )

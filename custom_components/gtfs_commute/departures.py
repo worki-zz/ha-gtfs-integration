@@ -148,6 +148,43 @@ class TimetableIndex:
         results.sort(key=lambda d: (d.expected_departure, d.scheduled_departure))
         return results if count is None else results[:count]
 
+    def calls(
+        self, departure: Departure, feed: RealtimeFeed | None
+    ) -> list[tuple[str, datetime]]:
+        """Return the stops after the origin up to the destination.
+
+        Each with its expected arrival (the scheduled one without realtime).
+        """
+        trip = self.timetable["trips"].get(departure.trip_id)
+        if trip is None:
+            return []
+        day = datetime.strptime(departure.service_date, "%Y%m%d").date()
+        base = self.service_base(day)
+        update = (
+            feed.get(departure.trip_id, departure.service_date)
+            if feed is not None
+            else None
+        )
+        result: list[tuple[str, datetime]] = []
+        for stop in trip["stops"]:
+            sequence = int(stop[0])
+            if (
+                not departure.origin_sequence
+                < sequence
+                <= departure.destination_sequence
+            ):
+                continue
+            seconds = stop[2] if stop[2] is not None else stop[3]
+            scheduled = base + timedelta(seconds=seconds or 0)
+            delay = 0
+            if update is not None:
+                estimate = estimate_call(
+                    update, sequence, int(scheduled.timestamp()), None
+                )
+                delay = estimate.arrival_delay or 0
+            result.append((str(stop[1]), scheduled + timedelta(seconds=delay)))
+        return result
+
     def _departure(
         self,
         trip_id: str,

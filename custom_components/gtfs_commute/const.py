@@ -23,6 +23,13 @@ CONF_APPROACH_RADIUS: Final = "approach_radius"
 DEFAULT_STATION_RADIUS: Final = 500
 DEFAULT_APPROACH_RADIUS: Final = 3000
 
+# Live notifications of a route (minutes): a delay change at least this large
+# sounds; a train counts as missed this long after it left.
+CONF_DELAY_THRESHOLD: Final = "delay_threshold"
+CONF_MISSED_BUFFER: Final = "missed_buffer"
+DEFAULT_DELAY_THRESHOLD: Final = 2
+DEFAULT_MISSED_BUFFER: Final = 2
+
 # Departures listed in a route sensor's attribute.
 CONF_DEPARTURES: Final = "departures"
 DEFAULT_DEPARTURES: Final = 5
@@ -39,6 +46,10 @@ DEFAULT_FAST_INTERVAL: Final = 15
 DEFAULT_FAST_DURATION: Final = 60
 # People whose travel state is followed (person entities).
 CONF_PERSONS: Final = "persons"
+# People who get live notifications (all followed people if not set), and
+# the dashboard path a tap on them opens.
+CONF_NOTIFY_PERSONS: Final = "notify_persons"
+CONF_NOTIFY_PATH: Final = "notify_path"
 # While someone is travelling, fast refresh is kept on at least this long.
 TRAVEL_FAST_HOLD: Final = timedelta(minutes=10)
 # Shortest fast interval: leaves room for the static check between two
@@ -48,7 +59,10 @@ MIN_FAST_INTERVAL: Final = 15
 # Actions
 SERVICE_FAST_REFRESH: Final = "fast_refresh"
 SERVICE_GET_DEPARTURES: Final = "get_departures"
+SERVICE_FOLLOW_ROUTE: Final = "follow_route"
 ATTR_DURATION: Final = "duration"
+ATTR_PERSON: Final = "person"
+DEFAULT_FOLLOW_DURATION: Final = 60
 ATTR_EXTEND: Final = "extend"
 ATTR_BEFORE: Final = "before"
 ATTR_AFTER: Final = "after"

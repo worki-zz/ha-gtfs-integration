@@ -61,4 +61,7 @@ async def async_get_config_entry_diagnostics(
             )
         },
         "locations": len(timetable.get("locations", {})),
+        "live_notifications": (
+            coordinator.notifier.diagnostics() if coordinator.notifier else None
+        ),
     }

@@ -22,6 +22,11 @@ to Low unless a priority is agreed for it.
 
 ## Low priority
 
+### Follow button on the card
+
+A button on the card that calls `gtfs_commute.follow_route` for the route on
+screen (the action exists since 0.6).
+
 ### Average delay of a line
 *Area: Data.* Collect the realtime delays per line and time of day, and show an estimate for a train that has no realtime data yet. Not trivial: needs a sound statistic. *(Kristóf, 2026-12-16)*
 
