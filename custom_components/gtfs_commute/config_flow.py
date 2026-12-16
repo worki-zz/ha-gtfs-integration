@@ -181,18 +181,37 @@ class RouteSubentryFlow(ConfigSubentryFlow):
         defaults: dict[str, Any] = user_input or {}
         if step_id == "reconfigure" and user_input is None:
             defaults = dict(self._get_reconfigure_subentry().data)
+        station_field = _station_selector(stations)
         schema = vol.Schema(
             {
                 vol.Required(
                     CONF_ORIGIN, default=defaults.get(CONF_ORIGIN, vol.UNDEFINED)
-                ): TextSelector(),
+                ): station_field,
                 vol.Required(
                     CONF_DESTINATION,
                     default=defaults.get(CONF_DESTINATION, vol.UNDEFINED),
-                ): TextSelector(),
+                ): station_field,
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+
+def _station_selector(stations: dict[str, str]) -> SelectSelector | TextSelector:
+    """Return a searchable station list, or a text field before the timetable.
+
+    ``custom_value`` makes Home Assistant show a combo box that filters as you
+    type; the typed name is still checked against the timetable.
+    """
+    if not stations:
+        return TextSelector()
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=sorted(stations.values()),
+            mode=SelectSelectorMode.DROPDOWN,
+            custom_value=True,
+            sort=True,
+        )
+    )
 
 
 def _known_stations(entry: ConfigEntry) -> dict[str, str]:
