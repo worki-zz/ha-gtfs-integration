@@ -28,6 +28,15 @@ def test_routes_found() -> None:
         assert len(route["trips"]) > 30
 
 
+def test_station_locations() -> None:
+    timetable = extract_timetable(STATIC_ZIP, ROUTES)
+    locations = timetable["locations"]
+    assert locations["Biatorbágy"] == [47.480278, 18.834444]
+    assert locations["Budapest-Kelenföld"] == [47.464444, 19.02]
+    # Every station of a kept trip, not only the route's ends.
+    assert len(locations) > 3
+
+
 def test_trip_details() -> None:
     timetable = extract_timetable(STATIC_ZIP, ROUTES[:1])
     trips = [

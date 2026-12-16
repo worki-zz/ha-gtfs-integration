@@ -1,0 +1,173 @@
+"""Follows the people of a feed and keeps fast refresh on while they travel."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+import logging
+from typing import TYPE_CHECKING
+
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
+
+from .const import TRAVEL_FAST_HOLD
+from .travel import IDLE, Position, Train, TravelState, Zone, expire, step
+
+if TYPE_CHECKING:
+    from .coordinator import GtfsCommuteCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+# Trains looked at when someone leaves a station.
+TRAIN_WINDOW = timedelta(minutes=30)
+
+
+def position_of(state: State | None) -> Position | None:
+    """Return the position of a person entity, if it has one."""
+    if state is None:
+        return None
+    attributes = state.attributes
+    try:
+        latitude = float(attributes["latitude"])
+        longitude = float(attributes["longitude"])
+    except KeyError, TypeError, ValueError:
+        return None
+    try:
+        accuracy = float(attributes.get("gps_accuracy") or 0)
+    except TypeError, ValueError:
+        accuracy = 0.0
+    return Position(latitude, longitude, accuracy, state.last_updated)
+
+
+class TravelTracker:
+    """Travel state of each followed person of one feed."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        coordinator: GtfsCommuteCoordinator,
+        persons: list[str],
+    ) -> None:
+        """Set up the tracker (call ``async_start`` to begin)."""
+        self.hass = hass
+        self.coordinator = coordinator
+        self.persons = persons
+        self.states: dict[str, TravelState] = {
+            person: TravelState() for person in persons
+        }
+        self._listeners: list[CALLBACK_TYPE] = []
+
+    @callback
+    def async_start(self) -> CALLBACK_TYPE:
+        """Follow the people; returns the function that stops it."""
+        for person in self.persons:
+            position = position_of(self.hass.states.get(person))
+            if position is not None:
+                self._update(person, position)
+        if not self.persons:
+            return lambda: None
+        return async_track_state_change_event(
+            self.hass, self.persons, self._state_changed
+        )
+
+    @callback
+    def async_add_listener(self, update: CALLBACK_TYPE) -> Callable[[], None]:
+        """Call ``update`` whenever a travel state changes."""
+        self._listeners.append(update)
+        return lambda: self._listeners.remove(update)
+
+    def zones(self) -> list[Zone]:
+        """Return the stations and radii of the routes."""
+        timetable = self.coordinator.state.timetable
+        locations: dict[str, list[float]] = (
+            timetable.get("locations", {}) if timetable else {}
+        )
+        zones = []
+        for route in self.coordinator.routes:
+            origin = locations.get(route.origin)
+            destination = locations.get(route.destination)
+            zones.append(
+                Zone(
+                    route=route.subentry_id,
+                    origin=(origin[0], origin[1]) if origin else None,
+                    destination=(destination[0], destination[1])
+                    if destination
+                    else None,
+                    station_radius=route.station_radius,
+                    approach_radius=route.approach_radius,
+                )
+            )
+        return zones
+
+    def trains(self, route: str) -> list[Train]:
+        """Return the trains of a route around now."""
+        return [
+            Train(
+                key=f"{departure.trip_id}|{departure.service_date}",
+                route=route,
+                departure=departure.expected_departure,
+                arrival=departure.expected_arrival,
+                cancelled=departure.cancelled,
+            )
+            for departure in self.coordinator.departures_window(
+                route, TRAIN_WINDOW, TRAIN_WINDOW
+            )
+        ]
+
+    @callback
+    def _state_changed(self, event: Event[EventStateChangedData]) -> None:
+        position = position_of(event.data["new_state"])
+        if position is not None:
+            self._update(event.data["entity_id"], position)
+
+    @callback
+    def _update(self, person: str, position: Position) -> None:
+        prev = self.states[person]
+        new = step(prev, position, self.zones(), self.trains)
+        self.states[person] = new
+        if new.state != prev.state or new.route != prev.route:
+            _LOGGER.debug("%s: %s -> %s", person, prev.state, new.state)
+        self._changed()
+
+    @callback
+    def async_tick(self, now: datetime | None = None) -> None:
+        """Let time pass: trains arrive, approaching times out."""
+        now = now or dt_util.utcnow()
+        changed = False
+        for person, prev in self.states.items():
+            new = expire(prev, now)
+            if new is not prev:
+                self.states[person] = new
+                changed = True
+        if changed:
+            self._changed()
+        else:
+            self._hold_fast(now)
+
+    @callback
+    def _changed(self) -> None:
+        self._hold_fast(dt_util.utcnow())
+        for update in list(self._listeners):
+            update()
+
+    @callback
+    def _hold_fast(self, now: datetime) -> None:
+        """Keep fast refresh on while anyone travels."""
+        if all(state.state == IDLE for state in self.states.values()):
+            return
+        until = self.coordinator.fast_until
+        if until is not None and until - now > TRAVEL_FAST_HOLD / 2:
+            return
+        self.coordinator.config_entry.async_create_background_task(
+            self.hass,
+            self.coordinator.async_start_fast(TRAVEL_FAST_HOLD, extend=True),
+            "gtfs_commute travel fast refresh",
+        )

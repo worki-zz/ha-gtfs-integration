@@ -39,10 +39,14 @@
           "data": {
             "origin": "Departure station",
             "destination": "Arrival station",
-            "departures": "Departures listed"
+            "departures": "Departures listed",
+            "station_radius": "Station radius",
+            "approach_radius": "Approaching radius"
           },
           "data_description": {
-            "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action."
+            "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
+            "station_radius": "Within this distance of the departure station a followed person is at the station (metres).",
+            "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres)."
           }
         },
         "reconfigure": {
@@ -51,16 +55,21 @@
           "data": {
             "origin": "Departure station",
             "destination": "Arrival station",
-            "departures": "Departures listed"
+            "departures": "Departures listed",
+            "station_radius": "Station radius",
+            "approach_radius": "Approaching radius"
           },
           "data_description": {
-            "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action."
+            "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
+            "station_radius": "Within this distance of the departure station a followed person is at the station (metres).",
+            "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres)."
           }
         }
       },
       "error": {
         "station_not_found": "No station with this name in the timetable.",
-        "same_station": "The departure and arrival stations are the same."
+        "same_station": "The departure and arrival stations are the same.",
+        "approach_too_small": "Must be larger than the station radius."
       },
       "abort": {
         "reconfigure_successful": "The route was changed."
@@ -86,6 +95,15 @@
       },
       "timetable": {
         "name": "Timetable published"
+      },
+      "travel": {
+        "name": "Travel {person}",
+        "state": {
+          "idle": "Idle",
+          "approaching": "Approaching",
+          "at_station": "At the station",
+          "on_train": "On a train"
+        }
       }
     },
     "switch": {
@@ -102,12 +120,14 @@
         "data": {
           "normal_interval": "Normal refresh",
           "fast_interval": "Fast refresh",
-          "fast_duration": "Fast refresh lasts"
+          "fast_duration": "Fast refresh lasts",
+          "persons": "Followed people"
         },
         "data_description": {
           "normal_interval": "Minutes between two downloads.",
           "fast_interval": "Seconds between two downloads while the Fast refresh switch is on (at least 15).",
-          "fast_duration": "Minutes until the Fast refresh switch turns off. Turning it on again starts the time again."
+          "fast_duration": "Minutes until the Fast refresh switch turns off. Turning it on again starts the time again.",
+          "persons": "Their travel state (approaching, at the station, on a train) gets a sensor and keeps fast refresh on while they travel. Needs the location of the person (Companion app)."
         }
       }
     }

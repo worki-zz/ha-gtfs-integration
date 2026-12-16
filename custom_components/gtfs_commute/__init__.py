@@ -20,6 +20,7 @@ from homeassistant.helpers.typing import ConfigType
 from .client import FeedClient, Pacer
 from .const import (
     CONF_API_KEY,
+    CONF_PERSONS,
     CONF_PROVIDER,
     DATA_FOLDER,
     DOMAIN,
@@ -30,6 +31,7 @@ from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
 from .frontend_setup import async_register_card
 from .providers import PROVIDERS
 from .services import async_setup_services
+from .tracker import TravelTracker
 
 PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -56,10 +58,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) 
     coordinator = GtfsCommuteCoordinator(hass, entry, client)
     await coordinator.async_load()
     entry.runtime_data = coordinator
+    tracker = TravelTracker(
+        hass, coordinator, list(entry.options.get(CONF_PERSONS, []))
+    )
+    coordinator.tracker = tracker
 
     await coordinator.async_config_entry_first_refresh()
     await coordinator.async_restore_fast()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(tracker.async_start())
 
     entry.async_create_background_task(
         hass, coordinator.async_ensure_timetable(), f"{entry.entry_id} timetable"
@@ -74,6 +81,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) 
     @callback
     def _tick(_now: datetime) -> None:
         coordinator.async_refresh_departures()
+        tracker.async_tick()
 
     hour, minute, second = STATIC_CHECK_TIME
     entry.async_on_unload(

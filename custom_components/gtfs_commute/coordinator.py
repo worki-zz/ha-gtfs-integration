@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 import logging
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -18,17 +18,21 @@ from homeassistant.util import dt as dt_util
 
 from .client import FeedClient, FeedHttpError
 from .const import (
+    CONF_APPROACH_RADIUS,
     CONF_DEPARTURES,
     CONF_DESTINATION,
     CONF_FAST_DURATION,
     CONF_FAST_INTERVAL,
     CONF_NORMAL_INTERVAL,
     CONF_ORIGIN,
+    CONF_STATION_RADIUS,
     DATA_FOLDER,
+    DEFAULT_APPROACH_RADIUS,
     DEFAULT_DEPARTURES,
     DEFAULT_FAST_DURATION,
     DEFAULT_FAST_INTERVAL,
     DEFAULT_NORMAL_INTERVAL,
+    DEFAULT_STATION_RADIUS,
     DOMAIN,
     LOOKAHEAD,
     MIN_FAST_INTERVAL,
@@ -39,6 +43,9 @@ from .const import (
 )
 from .departures import Departure, TimetableIndex
 from .realtime import RealtimeFeed, RealtimeFeedError, parse_trip_updates
+
+if TYPE_CHECKING:
+    from .tracker import TravelTracker
 from .static import (
     TIMETABLE_FORMAT,
     StaticFeedError,
@@ -84,6 +91,8 @@ class RouteConfig:
     origin: str
     destination: str
     count: int = DEFAULT_DEPARTURES
+    station_radius: int = DEFAULT_STATION_RADIUS
+    approach_radius: int = DEFAULT_APPROACH_RADIUS
 
     @property
     def key(self) -> str:
@@ -151,6 +160,12 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
                 origin=subentry.data[CONF_ORIGIN],
                 destination=subentry.data[CONF_DESTINATION],
                 count=subentry.data.get(CONF_DEPARTURES, DEFAULT_DEPARTURES),
+                station_radius=subentry.data.get(
+                    CONF_STATION_RADIUS, DEFAULT_STATION_RADIUS
+                ),
+                approach_radius=subentry.data.get(
+                    CONF_APPROACH_RADIUS, DEFAULT_APPROACH_RADIUS
+                ),
             )
             for subentry in entry.subentries.values()
             if subentry.subentry_type == SUBENTRY_ROUTE
@@ -160,6 +175,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
         )
         self._zip_path = Path(hass.config.path(DATA_FOLDER, f"{entry.entry_id}.zip"))
         self._platform_seen: dict[str, dict[str, Any]] = {}
+        self.tracker: TravelTracker | None = None
 
     # --- storage -----------------------------------------------------------
 

@@ -48,4 +48,17 @@ async def async_get_config_entry_diagnostics(
             for subentry_id, departures in coordinator.departures.items()
         },
         "platform_log": coordinator.state.platform_log,
+        # Travel states without positions.
+        "travel": {
+            person: {
+                "state": travel.state,
+                "route": travel.route,
+                "since": travel.since.isoformat() if travel.since else None,
+                "train": travel.train.key if travel.train else None,
+            }
+            for person, travel in (
+                coordinator.tracker.states.items() if coordinator.tracker else []
+            )
+        },
+        "locations": len(timetable.get("locations", {})),
     }

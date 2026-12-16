@@ -125,6 +125,8 @@ async def test_add_route_checks_station_names(
         "origin": "Budapest-Déli",
         "destination": "Biatorbágy",
         "departures": 5,
+        "station_radius": 500,
+        "approach_radius": 3000,
     }
     assert result["title"] == "Budapest-Déli → Biatorbágy"
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -187,6 +189,7 @@ async def test_options(hass: HomeAssistant, config_entry: MockConfigEntry) -> No
         "normal_interval": 10,
         "fast_interval": 30,
         "fast_duration": 45,
+        "persons": [],
     }
 
 
@@ -200,3 +203,40 @@ async def test_options_fast_interval_minimum(
             result["flow_id"],
             {"normal_interval": 5, "fast_interval": 10, "fast_duration": 60},
         )
+
+
+async def test_route_radii(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
+    )
+    route = {"origin": "Biatorbágy", "destination": "Budapest-Déli"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**route, "station_radius": 800, "approach_radius": 600}
+    )
+    assert result["errors"] == {"approach_radius": "approach_too_small"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**route, "station_radius": 300, "approach_radius": 2000}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["station_radius"] == 300
+    assert result["data"]["approach_radius"] == 2000
+
+
+async def test_options_persons(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    hass.states.async_set("person.kristof", "home")
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "normal_interval": 5,
+            "fast_interval": 15,
+            "fast_duration": 60,
+            "persons": ["person.kristof"],
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options["persons"] == ["person.kristof"]

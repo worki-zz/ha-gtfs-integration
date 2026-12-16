@@ -47,7 +47,8 @@ default, set per route):
 The sensor also has `realtime_status`, `realtime_updated`,
 `fast_refresh_until` and `normal_interval` of its feed, for the card.
 
-Per feed: **Fast refresh** switch, and (diagnostic) **Realtime status**,
+Per feed: **Fast refresh** switch, a **Travel** sensor per followed person
+(see below), and (diagnostic) **Realtime status**,
 **Realtime updated**, **Timetable published**.
 
 ## Fast refresh
@@ -57,6 +58,28 @@ switch downloads at once, then every 15 seconds, and turns off after 60 minutes.
 Turning it on again while it is on starts the 60 minutes again, so an automation
 can keep it on (for example while you are near the station). The intervals and
 the length are set with the feed's **Configure** button.
+
+## Travel state
+
+On the feed's **Configure** page, choose the people to follow (`person`
+entities with a location, for example from the Companion app). Each gets a
+**Travel** sensor:
+
+| State | When |
+| --- | --- |
+| `idle` | None of the below |
+| `approaching` | Getting closer to a route's departure station, within its approaching radius (3 km by default) |
+| `at_station` | Within a route's station radius (500 m by default) of its departure station |
+| `on_train` | Left the station heading for the arrival station when one of the route's trains left; until it arrives (expected arrival + 10 minutes) |
+
+Attributes: `route`, `origin`, `destination`, `distance` (metres to the
+departure station; on a train to the arrival station), `since`, and `train`
+(the departure, as in the route sensor) while on a train. Both radii are set
+per route (**Reconfigure** on the route). Approaching ends after 20 minutes
+without getting closer. While anyone is not `idle`, fast refresh is kept on.
+
+`on_train` is an estimate from positions and train times; a car leaving the
+station towards the arrival station as a train leaves looks the same.
 
 ## Card
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+Travel state.
+
+### Added
+
+- **Travel** sensor per followed person: `idle`, `approaching`, `at_station` or `on_train`, with the route, the distance and the train taken. People are chosen in the feed's options.
+- Station radius (500 m) and approaching radius (3 km) per route.
+- Fast refresh stays on while anyone is travelling.
+- The timetable keeps the location of the stations (extracted again from the stored ZIP after the update; no download).
+
 ## 0.3.2
 
 Card polish.

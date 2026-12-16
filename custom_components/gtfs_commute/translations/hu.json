@@ -39,10 +39,14 @@
           "data": {
             "origin": "Indulási állomás",
             "destination": "Érkezési állomás",
-            "departures": "Listázott vonatok"
+            "departures": "Listázott vonatok",
+            "station_radius": "Állomás körzete",
+            "approach_radius": "Közeledés körzete"
           },
           "data_description": {
-            "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz."
+            "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
+            "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
+            "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít."
           }
         },
         "reconfigure": {
@@ -51,16 +55,21 @@
           "data": {
             "origin": "Indulási állomás",
             "destination": "Érkezési állomás",
-            "departures": "Listázott vonatok"
+            "departures": "Listázott vonatok",
+            "station_radius": "Állomás körzete",
+            "approach_radius": "Közeledés körzete"
           },
           "data_description": {
-            "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz."
+            "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
+            "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
+            "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít."
           }
         }
       },
       "error": {
         "station_not_found": "Nincs ilyen nevű állomás a menetrendben.",
-        "same_station": "Az indulási és az érkezési állomás ugyanaz."
+        "same_station": "Az indulási és az érkezési állomás ugyanaz.",
+        "approach_too_small": "Nagyobb legyen, mint az állomás körzete."
       },
       "abort": {
         "reconfigure_successful": "Az útvonal megváltozott."
@@ -86,6 +95,15 @@
       },
       "timetable": {
         "name": "Menetrend kiadva"
+      },
+      "travel": {
+        "name": "Utazás {person}",
+        "state": {
+          "idle": "Nem utazik",
+          "approaching": "Közeledik",
+          "at_station": "Állomáson",
+          "on_train": "Vonaton"
+        }
       }
     },
     "switch": {
@@ -102,12 +120,14 @@
         "data": {
           "normal_interval": "Normál frissítés",
           "fast_interval": "Sűrű frissítés",
-          "fast_duration": "Sűrű frissítés időtartama"
+          "fast_duration": "Sűrű frissítés időtartama",
+          "persons": "Követett személyek"
         },
         "data_description": {
           "normal_interval": "Két letöltés között eltelt percek.",
           "fast_interval": "Két letöltés között eltelt másodpercek, amíg a Sűrű frissítés kapcsoló be van kapcsolva (legalább 15).",
-          "fast_duration": "Ennyi perc után kapcsol ki a Sűrű frissítés kapcsoló. Újbóli bekapcsolásra az idő elölről indul."
+          "fast_duration": "Ennyi perc után kapcsol ki a Sűrű frissítés kapcsoló. Újbóli bekapcsolásra az idő elölről indul.",
+          "persons": "Utazási állapotuk (közeledik, állomáson, vonaton) szenzort kap, és utazás közben sűrű frissítést tart. A személy helye kell hozzá (Companion app)."
         }
       }
     }
