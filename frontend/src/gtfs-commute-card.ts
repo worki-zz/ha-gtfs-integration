@@ -401,14 +401,14 @@ class GtfsCommuteCard extends LitElement {
     return departure.realtime ? "on-time" : "";
   }
 
-  /** Expected time; when late, the struck timetable time and "+N" below it. */
+  /** Expected time; when late, "+N" and the struck timetable time below it. */
   private _renderTime(row: Row): TemplateResult {
     const delay = Math.round(row.departure.delay ?? 0);
     return html`<div class="time ${this._timeClass(row)}">${this._formatTime(row.time)}</div>
       ${row.late
         ? html`<div class="sub-time">
-            <span class="scheduled">${this._formatTime(row.scheduled)}</span>
             ${delay > 0 ? html`<span class="delay">+${delay}</span>` : nothing}
+            <span class="scheduled">${this._formatTime(row.scheduled)}</span>
           </div>`
         : nothing}`;
   }
