@@ -2,9 +2,9 @@
 import type { HomeAssistant } from "./types";
 
 const EN = {
-  updated_sec: "Updated {n} sec ago",
-  updated_min: "Updated {n} min ago",
-  updated_hour: "Updated {n} h ago",
+  updated_sec: "{n} sec ago",
+  updated_min: "{n} min ago",
+  updated_hour: "{n} h ago",
   not_updated_sec: "Not updated for {n} sec",
   not_updated_min: "Not updated for {n} min",
   not_updated_hour: "Not updated for {n} h",
