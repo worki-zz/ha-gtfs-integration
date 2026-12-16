@@ -4,7 +4,7 @@ import { property, state } from "lit/decorators.js";
 import { defineElement } from "./define";
 import { loadDashboardElements } from "./elements";
 import { translator } from "./i18n";
-import { age, DELAY_NOTE_FROM, gtfsColor, selectRows, type Row } from "./model";
+import { age, gtfsColor, selectRows, type Row } from "./model";
 import type { CardConfig, Departure, HassEntity, HomeAssistant } from "./types";
 
 export const CARD_TYPE = "gtfs-commute-card";
@@ -62,7 +62,6 @@ class GtfsCommuteCard extends LitElement {
   private _intersecting = false;
   private _observer?: IntersectionObserver;
   private _fastTimer?: number;
-  private _userStopped = false;
 
   public static async getConfigElement(): Promise<HTMLElement> {
     await import("./gtfs-commute-card-editor");
@@ -121,10 +120,7 @@ class GtfsCommuteCard extends LitElement {
     this._visible = visible;
     window.clearInterval(this._fastTimer);
     this._fastTimer = undefined;
-    if (!visible) {
-      this._userStopped = false;
-      return;
-    }
+    if (!visible) return;
     if (this._config?.fast_while_visible) {
       this._keepFast();
       this._fastTimer = window.setInterval(() => this._keepFast(), VISIBLE_FAST_EVERY);
@@ -132,7 +128,7 @@ class GtfsCommuteCard extends LitElement {
   }
 
   private _keepFast(): void {
-    if (!this.hass || !this._config?.entity || this._userStopped) return;
+    if (!this.hass || !this._config?.entity) return;
     if (!this._route()) return;
     void this.hass
       .callService(DOMAIN, "fast_refresh", {
@@ -213,13 +209,9 @@ class GtfsCommuteCard extends LitElement {
     }
   }
 
-  private _toggleFast(fast: boolean): void {
+  private _startFast(): void {
     if (!this.hass || !this._config?.entity) return;
-    this._userStopped = fast;
-    void this.hass.callService(DOMAIN, "fast_refresh", {
-      entity_id: this._config.entity,
-      ...(fast ? { duration: 0 } : {}),
-    });
+    void this.hass.callService(DOMAIN, "fast_refresh", { entity_id: this._config.entity });
   }
 
   /**
@@ -333,22 +325,25 @@ class GtfsCommuteCard extends LitElement {
             @click=${this._earlier}
             @keydown=${this._headingKey}
           >
-            <ha-ripple></ha-ripple>
             <div class="avatar"><ha-icon icon="mdi:train"></ha-icon></div>
             <div class="heading-text">
               <div class="title">${this._title(route)}</div>
               ${stale ? html`<div class="subtitle stale">${updatedText}</div>` : nothing}
             </div>
           </div>
-          ${this._config.refresh_button
+          ${fast
+            ? html`<div class="live" role="img" aria-label=${t("fast_on")}>
+                <ha-icon icon="mdi:sync"></ha-icon>
+              </div>`
+            : this._config.refresh_button
             ? html`<ha-icon-button
-                class="refresh ${fast ? "fast" : ""} ${stale && !fast ? "alert-button" : ""}"
-                .label=${fast ? t("fast_on") : t("fast_off")}
-                @click=${() => this._toggleFast(fast)}
+                class="refresh"
+                .label=${t("fast_off")}
+                @click=${this._startFast}
               >
-                ${stale && !fast
+                ${stale
                   ? html`<span class="alert">!</span>`
-                  : html`<ha-icon icon=${fast ? "mdi:sync" : "mdi:refresh"}></ha-icon>`}
+                  : html`<ha-icon icon="mdi:refresh"></ha-icon>`}
               </ha-icon-button>`
             : nothing}
         </div>
@@ -406,14 +401,24 @@ class GtfsCommuteCard extends LitElement {
     return departure.realtime ? "on-time" : "";
   }
 
+  /** Expected time; when late, the struck timetable time and "+N" below it. */
+  private _renderTime(row: Row): TemplateResult {
+    const delay = Math.round(row.departure.delay ?? 0);
+    return html`<div class="time ${this._timeClass(row)}">${this._formatTime(row.time)}</div>
+      ${row.late
+        ? html`<div class="sub-time">
+            <span class="scheduled">${this._formatTime(row.scheduled)}</span>
+            ${delay > 0 ? html`<span class="delay">+${delay}</span>` : nothing}
+          </div>`
+        : nothing}`;
+  }
+
   private _renderRow(row: Row): TemplateResult {
     const t = translator(this.hass);
     const departure = row.departure;
     const notes: string[] = [];
     if (row.departed) {
-      notes.push(row.leftMinutes ? t("departed", { n: row.leftMinutes }) : t("departed_now"));
-    } else if (row.late && (departure.delay ?? 0) >= DELAY_NOTE_FROM) {
-      notes.push(t("delayed", { n: departure.delay ?? 0 }));
+      notes.push(t("departed"));
     }
     if (departure.platform_changed && !departure.cancelled && !row.departed) {
       notes.push(t("platform_changed"));
@@ -421,8 +426,7 @@ class GtfsCommuteCard extends LitElement {
     return html`
       <div class="row ${row.departed ? "is-departed" : ""}">
         <div>
-          <div class="time ${this._timeClass(row)}">${this._formatTime(row.time)}</div>
-          ${row.late ? html`<div class="scheduled">${this._formatTime(row.scheduled)}</div>` : nothing}
+          ${this._renderTime(row)}
         </div>
         ${this._badge(row)}
         <div class="text">
@@ -455,8 +459,7 @@ class GtfsCommuteCard extends LitElement {
       <ha-card class="compact-card ${stale ? "not-live" : ""}" @click=${this._moreInfo}>
         <div class="row compact">
           <div>
-            <div class="time ${this._timeClass(row)}">${this._formatTime(row.time)}</div>
-            ${row.late ? html`<div class="scheduled">${this._formatTime(row.scheduled)}</div>` : nothing}
+            ${this._renderTime(row)}
           </div>
           ${this._badge(row)}
           <div class="text">
@@ -475,6 +478,7 @@ class GtfsCommuteCard extends LitElement {
     }
     ha-card {
       overflow: hidden;
+      --gtfs-commute-divider: color-mix(in srgb, var(--divider-color) 45%, transparent);
     }
     .header {
       display: flex;
@@ -493,12 +497,9 @@ class GtfsCommuteCard extends LitElement {
       border-radius: 12px;
       cursor: pointer;
       outline: none;
-      --ha-ripple-color: var(--primary-color);
-      --ha-ripple-hover-opacity: 0.04;
-      --ha-ripple-pressed-opacity: 0.12;
     }
     .heading:focus-visible {
-      box-shadow: 0 0 0 2px var(--primary-color);
+      outline: 2px solid var(--primary-color);
     }
     .avatar ha-icon {
       --mdc-icon-size: 20px;
@@ -540,10 +541,17 @@ class GtfsCommuteCard extends LitElement {
       flex: none;
       color: var(--secondary-text-color);
     }
-    .refresh.fast {
+    .live {
+      flex: none;
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       color: var(--success-color);
     }
-    .refresh.fast ha-icon {
+    .live ha-icon {
+      display: flex;
       animation: spin 1.6s linear infinite;
     }
     @keyframes spin {
@@ -565,25 +573,25 @@ class GtfsCommuteCard extends LitElement {
     }
     .row {
       display: grid;
-      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      /* The time column is as wide in every row, so the badges line up. */
+      grid-template-columns: minmax(4.6em, auto) auto minmax(0, 1fr) auto;
       column-gap: 12px;
       align-items: center;
       padding: 8px 16px;
       min-height: 44px;
       box-sizing: border-box;
-      border-top: 1px solid var(--divider-color);
+      border-top: 1px solid var(--gtfs-commute-divider);
     }
     .row.compact {
       border-top: none;
       padding: 12px 16px;
-      grid-template-columns: auto auto minmax(0, 1fr) auto;
     }
     .compact-card {
       cursor: pointer;
     }
     .time {
       font-size: 14px;
-      font-weight: 500;
+      font-weight: 700;
       line-height: 20px;
       font-variant-numeric: tabular-nums;
       color: var(--primary-text-color);
@@ -604,9 +612,23 @@ class GtfsCommuteCard extends LitElement {
     .time.departed {
       color: var(--disabled-text-color);
     }
-    .scheduled {
+    .sub-time {
+      display: flex;
+      gap: 4px;
       font-size: 12px;
       line-height: 16px;
+      white-space: nowrap;
+    }
+    .delay {
+      font-weight: 700;
+      color: var(--error-color);
+      font-variant-numeric: tabular-nums;
+    }
+    .is-departed .delay,
+    .not-live .delay {
+      color: inherit;
+    }
+    .scheduled {
       color: var(--secondary-text-color);
       text-decoration: line-through;
       font-variant-numeric: tabular-nums;
@@ -629,6 +651,7 @@ class GtfsCommuteCard extends LitElement {
     }
     .headsign {
       font-size: 14px;
+      font-weight: 500;
       line-height: 20px;
       color: var(--primary-text-color);
       white-space: nowrap;
@@ -730,7 +753,7 @@ class GtfsCommuteCard extends LitElement {
       padding: 4px 8px;
       min-height: 48px;
       box-sizing: border-box;
-      border-top: 1px solid var(--divider-color);
+      border-top: 1px solid var(--gtfs-commute-divider);
     }
   `;
 }

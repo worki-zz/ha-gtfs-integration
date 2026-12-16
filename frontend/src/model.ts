@@ -1,9 +1,6 @@
 // Which departures the card shows, and how each one looks. No DOM here.
 import type { Departure } from "./types";
 
-/** A note under the destination needs at least this much delay (minutes). */
-export const DELAY_NOTE_FROM = 10;
-
 export interface Row {
   key: string;
   departure: Departure;
