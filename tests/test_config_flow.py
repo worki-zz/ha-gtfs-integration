@@ -99,8 +99,10 @@ async def test_add_route_checks_station_names(
     )
     assert result["type"] is FlowResultType.FORM
     # The stations of the timetable are offered as a searchable list.
+    schema = result["data_schema"]
+    assert schema is not None
     origin_field = next(
-        value for key, value in result["data_schema"].schema.items() if key == "origin"
+        value for key, value in schema.schema.items() if key == "origin"
     )
     options = origin_field.config["options"]
     assert "Biatorbágy" in options
