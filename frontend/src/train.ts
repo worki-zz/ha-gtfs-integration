@@ -103,7 +103,8 @@ export function trainItems(
     kind: "toggle",
     toggle: kind,
     count: end - start + 1,
-    travelled: position > end,
+    // The rail runs below the chevron for earlier stops, above it for later ones.
+    travelled: kind === "more" ? position >= start : position > end,
     trainHere: position >= start && position <= end,
   });
 
@@ -153,7 +154,7 @@ export function trainItems(
     items.push(item);
   }
   if (hiddenLater) {
-    items.push({ ...toggle("more", last + 1, lastIndex), trainHere: false });
+    items.push(toggle("more", last + 1, lastIndex));
   } else if (expanded.more && lastIndex - alight >= MIN_GROUP) {
     items.push({ kind: "toggle", toggle: "fewer", count: 0, travelled: false, trainHere: false });
   }
