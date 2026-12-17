@@ -193,6 +193,11 @@ class LiveNotifier:
                 return None
             return self._ride(person, route, travel.train.key, now, live)
         self.riding.discard(person)
+        follow = self.follows.get(person)
+        if follow is not None and follow[2]:
+            # Following one train: shown as if on board, wherever the person is.
+            route = self._route(follow[0])
+            return self._ride(person, route, follow[2], now, live) if route else None
         if (
             notifying
             and travel is not None
