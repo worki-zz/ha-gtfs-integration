@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.8
 
 - Trips that run coupled as one train (MÁV lists e.g. an S12 and an "Sz" 4829 leaving and arriving at the same minutes) are shown once: the one with live data, else the one with a line name.
 - A line without a number ("Sz") shows the train number in thin type in its badge (card, train details) and in the notification title.
