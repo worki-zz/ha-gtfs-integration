@@ -207,7 +207,7 @@ class GtfsCommuteTrainDialog extends LitElement {
     const train = this._train;
     if (!train) return nothing;
     if (train.departure.cancelled) return html`<div class="status late">${t("cancelled")}</div>`;
-    if (!this._live()) return nothing;
+    if (!this._live()) return html`<div class="status scheduled">${t("scheduled")}</div>`;
     const delay = headerDelay(train.stops, train.board, train.alight, this._position()) ?? 0;
     return delay > 0
       ? html`<div class="status late">${t("delay_min", { n: delay })}</div>`
@@ -652,6 +652,9 @@ class GtfsCommuteTrainDialog extends LitElement {
       flex: none;
       border-radius: 50%;
       background: var(--ha-color-fill-neutral-normal-resting, var(--secondary-background-color));
+    }
+    .status.scheduled {
+      color: var(--secondary-text-color);
     }
     .following-title {
       font-size: 14px;

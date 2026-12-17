@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Train details: without live data the top right says *Schedule*.
 - The bell while following is `mdi:bell-badge`.
 - Bell button on (card header and train details): a secondary filled background.
 - Train details: the rail is blue only down to the train, not to the next stop.
