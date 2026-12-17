@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4
+
+- Train details: *Hide earlier stops* has a downward chevron (it folds the stops above back).
+
 ## 0.8.3
 
 - Train details: when the train is still at hidden stops, its icon stands in place of the toggle's chevron (not on the rail below it), and the toggle keeps its normal height.

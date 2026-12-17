@@ -228,7 +228,7 @@ class GtfsCommuteTrainDialog extends LitElement {
       more: t(item.count === 1 ? "more_stop" : "more_stops", { n: item.count }),
       fewer: t("fewer_stops"),
     };
-    const up = item.toggle === "earlier" || item.toggle === "hide_earlier" || item.toggle === "fewer";
+    const up = item.toggle === "earlier" || item.toggle === "fewer";
     const change: Record<typeof item.toggle, Partial<Expanded>> = {
       earlier: { earlier: true },
       hide_earlier: { earlier: false },
