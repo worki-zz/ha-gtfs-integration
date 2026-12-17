@@ -100,3 +100,14 @@ export function age(updated: string | null | undefined, now: number) {
 export function gtfsColor(value: string | null | undefined): string | undefined {
   return value && /^[0-9a-fA-F]{6}$/.test(value) ? `#${value}` : undefined;
 }
+
+/**
+ * Text of a line badge: the line, and for a line without a number (MÁV "Sz")
+ * also the train's number.
+ */
+export function badgeText(departure: { line: string; train: string }): { line: string; number?: string } {
+  const line = departure.line || departure.train;
+  if (/\d/.test(line)) return { line };
+  const number = departure.train.match(/\d+/)?.[0];
+  return number ? { line, number } : { line };
+}

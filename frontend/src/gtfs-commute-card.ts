@@ -5,7 +5,7 @@ import { defineElement } from "./define";
 import { loadDashboardElements } from "./elements";
 import { translator } from "./i18n";
 import { age, gtfsColor, selectRows, type Row } from "./model";
-import { BELL, BELL_OUTLINE, openTrainDialog } from "./train-dialog";
+import { BELL, BELL_OUTLINE, badge, openTrainDialog } from "./train-dialog";
 import {
   cssColor,
   findFollowed,
@@ -629,7 +629,7 @@ class GtfsCommuteCard extends LitElement {
       : (gtfsColor(departure.color) ?? "var(--primary-color)");
     const color = gtfsColor(departure.text_color) ?? "#ffffff";
     return html`<span class="line" style="background:${background};color:${color}"
-      >${departure.line || departure.train}</span
+      >${badge(departure)}</span
     >`;
   }
 
@@ -984,6 +984,10 @@ class GtfsCommuteCard extends LitElement {
       font-size: 13px;
       line-height: 16px;
       font-weight: 700;
+    }
+    .line .number {
+      margin-left: 4px;
+      font-weight: 400;
     }
     .text {
       min-width: 0;

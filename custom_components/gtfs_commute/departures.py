@@ -109,6 +109,32 @@ def _iso(value: datetime | None) -> str | None:
 _PLATFORM_SUFFIX = re.compile(r"_([0-9A-Za-z]+)$")
 
 
+def merge_coupled(departures: list[Departure]) -> list[Departure]:
+    """Keep one of the trips that run coupled as one train.
+
+    Some timetables list the parts of one train as separate trips (MÁV: an
+    ``S12`` and an ``Sz`` with its own number, leaving and arriving at the
+    same minutes). The one with realtime data wins, then the one with a line
+    name (one that has a digit).
+    """
+    best: dict[tuple[Any, ...], Departure] = {}
+    for departure in departures:
+        key = (
+            departure.service_date,
+            departure.scheduled_departure,
+            departure.scheduled_arrival,
+            departure.headsign,
+        )
+        kept = best.get(key)
+        if kept is None or _rank(departure) > _rank(kept):
+            best[key] = departure
+    return list(best.values())
+
+
+def _rank(departure: Departure) -> tuple[bool, bool]:
+    return (departure.realtime, any(c.isdigit() for c in departure.line))
+
+
 class TimetableIndex:
     """A timetable with its service days as sets, for repeated lookups."""
 
@@ -184,6 +210,7 @@ class TimetableIndex:
                 )
                 if shown_until >= shown_from:
                     results.append(departure)
+        results = merge_coupled(results)
         results.sort(key=lambda d: (d.expected_departure, d.scheduled_departure))
         return results if count is None else results[:count]
 
