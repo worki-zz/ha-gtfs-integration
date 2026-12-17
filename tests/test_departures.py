@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
-from custom_components.gtfs_commute.departures import TimetableIndex
+from custom_components.gtfs_commute.departures import TimetableIndex, merge_coupled
 from custom_components.gtfs_commute.realtime import (
     RealtimeFeed,
     StopUpdate,
@@ -107,3 +108,14 @@ def test_after_midnight_and_next_day() -> None:
 
 def test_unknown_route() -> None:
     assert _index().departures("nowhere|else", NOW, None, 5, DAY) == []
+
+
+def test_coupled_trips_are_one_train() -> None:
+    departures = _index().departures(route_key(*ROUTES[0]), NOW, None, 2, DAY)
+    s12, other = departures
+    coupled = replace(s12, trip_id="x", line="Sz", train="4829 személyvonat")
+    # The part with a line name wins, whatever the order.
+    assert merge_coupled([coupled, s12, other]) == [s12, other]
+    # The part with realtime data wins over a line name.
+    live = replace(coupled, realtime=True)
+    assert merge_coupled([s12, live]) == [live]

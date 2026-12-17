@@ -4,7 +4,7 @@ import { property, state } from "lit/decorators.js";
 
 import { defineElement } from "./define";
 import { translator } from "./i18n";
-import { gtfsColor } from "./model";
+import { badgeText, gtfsColor } from "./model";
 import {
   arrivalDelay,
   headerDelay,
@@ -32,6 +32,12 @@ export const BELL_OUTLINE =
 // mdi:bell-badge (on)
 export const BELL =
   "M21 6.5C21 8.43 19.43 10 17.5 10S14 8.43 14 6.5 15.57 3 17.5 3 21 4.57 21 6.5M19 11.79C18.5 11.92 18 12 17.5 12C14.47 12 12 9.53 12 6.5C12 5.03 12.58 3.7 13.5 2.71C13.15 2.28 12.61 2 12 2C10.9 2 10 2.9 10 4V4.29C7.03 5.17 5 7.9 5 11V17L3 19V20H21V19L19 17V11.79M12 23C13.11 23 14 22.11 14 21H10C10 22.11 10.9 23 12 23Z";
+
+/** A line badge's content: the line, and a thin train number for lines without one. */
+export function badge(departure: Departure): TemplateResult {
+  const text = badgeText(departure);
+  return text.number ? html`${text.line}<span class="number">${text.number}</span>` : html`${text.line}`;
+}
 
 export interface TrainDialogParams {
   hass: HomeAssistant;
@@ -175,9 +181,7 @@ class GtfsCommuteTrainDialog extends LitElement {
             @click=${() => this.closeDialog()}
           ></ha-icon-button>
           <div class="heading">
-            <span class="line" style="background:${background};color:${foreground}"
-              >${departure.line || departure.train}</span
-            >
+            <span class="line" style="background:${background};color:${foreground}">${badge(departure)}</span>
             <h2>${departure.headsign}</h2>
           </div>
           ${this._renderStatus()}
@@ -655,6 +659,10 @@ class GtfsCommuteTrainDialog extends LitElement {
     }
     .status.scheduled {
       color: var(--secondary-text-color);
+    }
+    .line .number {
+      margin-left: 4px;
+      font-weight: 400;
     }
     .following-title {
       font-size: 14px;

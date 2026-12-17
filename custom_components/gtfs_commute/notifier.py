@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -81,6 +82,15 @@ def phones_of(hass: HomeAssistant, person: str) -> list[Phone]:
 
 def _minutes(seconds: int | None) -> int:
     return max(0, round((seconds or 0) / 60))
+
+
+def _line(departure: Departure) -> str:
+    """Line name; with the train's number for a line without one (MÁV "Sz")."""
+    line = departure.line or departure.train
+    if any(c.isdigit() for c in line):
+        return line
+    number = re.search(r"\d+", departure.train)
+    return f"{line} {number.group()}" if number else line
 
 
 def _key(departure: Departure) -> str:
@@ -302,7 +312,7 @@ class LiveNotifier:
             self._base(person, route, phase, now, live),
             train=TrainView(
                 key=_key(train),
-                line=train.line or train.train,
+                line=_line(train),
                 headsign=train.headsign,
                 departure=dt_util.as_local(leaves(train)),
                 delay=_minutes(train.delay) if live else 0,
@@ -341,7 +351,7 @@ class LiveNotifier:
             self._base(person, route, TRAIN, now, live),
             ride=RideView(
                 key=key,
-                line=departure.line or departure.train,
+                line=_line(departure),
                 arrival=dt_util.as_local(arrives),
                 delay=_minutes(departure.arrival_delay) if live else 0,
                 next_stop=next_stop,
