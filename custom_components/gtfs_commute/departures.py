@@ -370,5 +370,5 @@ class TimetableIndex:
             ),
             platform_stop_id=platform_stop_id,
             cancelled=cancelled,
-            realtime=update is not None,
+            realtime=update is not None and update.live,
         )

@@ -39,6 +39,9 @@ class TripRealtime:
     start_date: str | None
     cancelled: bool = False
     updates: list[StopUpdate] = field(default_factory=list)
+    # False for a train that has not started and has no delay yet: MÁV lists
+    # the day's later trains with zero delays, which is no observation.
+    live: bool = True
 
 
 @dataclass(slots=True)
@@ -120,7 +123,27 @@ def parse_trip_updates(data: bytes) -> RealtimeFeed:
     timestamp = (
         message.header.timestamp if message.header.HasField("timestamp") else None
     )
+    for result in trips.values():
+        result.live = _observed(result, timestamp)
     return RealtimeFeed(timestamp=timestamp, trips=trips)
+
+
+def _observed(trip: TripRealtime, timestamp: int | None) -> bool:
+    """Whether the update says more than the timetable.
+
+    True when the trip is cancelled, skips a stop, has a delay, or has
+    started (its first predicted time is not after the feed's time).
+    """
+    if trip.cancelled or timestamp is None:
+        return True
+    for stop in trip.updates:
+        if stop.skipped or stop.arrival_delay or stop.departure_delay:
+            return True
+    for stop in trip.updates:
+        first = stop.departure_time or stop.arrival_time
+        if first is not None:
+            return first <= timestamp
+    return False
 
 
 def estimate_call(
