@@ -33,7 +33,7 @@ export interface ToggleItem {
   count: number;
   /** The rail around the toggle is travelled. */
   travelled: boolean;
-  /** The train is at one of the hidden stops: shown below the toggle. */
+  /** The train is at one of the hidden stops: shown in place of the chevron. */
   trainHere: boolean;
 }
 
@@ -103,7 +103,7 @@ export function trainItems(
     kind: "toggle",
     toggle: kind,
     count: end - start + 1,
-    travelled: position >= start,
+    travelled: position > end,
     trainHere: position >= start && position <= end,
   });
 
@@ -146,7 +146,11 @@ export function trainItems(
       }
       continue;
     }
-    items.push(stopItem(index));
+    const previous = items[items.length - 1];
+    const item = stopItem(index);
+    // The train is still at the hidden stops above: not on the rail yet.
+    if (previous?.kind === "toggle" && previous.trainHere) item.travelledAbove = false;
+    items.push(item);
   }
   if (hiddenLater) {
     items.push({ ...toggle("more", last + 1, lastIndex), trainHere: false });

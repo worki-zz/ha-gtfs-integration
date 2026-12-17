@@ -237,15 +237,14 @@ class GtfsCommuteTrainDialog extends LitElement {
       fewer: { more: false },
     };
     return html`<button
-      class="toggle ${item.toggle} ${item.travelled ? "travelled" : ""} ${item.trainHere ? "has-train" : ""}"
+      class="toggle ${item.toggle} ${item.travelled ? "travelled" : ""}"
       @click=${() => (this._expanded = { ...this._expanded, ...change[item.toggle] })}
     >
       <span></span>
       <span class="rail-cell"
-        ><span class="rail"></span
-        ><span class="chevron">${icon(up ? CHEVRON_UP : CHEVRON_DOWN, 18)}</span>${item.trainHere
-          ? html`<span class="train">${icon(TRAIN, 16)}</span>`
-          : nothing}</span
+        ><span class="rail"></span>${item.trainHere
+          ? html`<span class="train at-toggle">${icon(TRAIN, 16)}</span>`
+          : html`<span class="chevron">${icon(up ? CHEVRON_UP : CHEVRON_DOWN, 18)}</span>`}</span
       >
       <span class="toggle-label">${labels[item.toggle]}</span>
     </button>`;
@@ -454,7 +453,7 @@ class GtfsCommuteTrainDialog extends LitElement {
       width: 100%;
     }
     .stop {
-      min-height: 48px;
+      min-height: 44px;
     }
     .toggle {
       height: 40px;
@@ -463,14 +462,6 @@ class GtfsCommuteTrainDialog extends LitElement {
       cursor: pointer;
       text-align: left;
       color: inherit;
-    }
-    /* Room for the train below the chevron. */
-    .toggle.has-train {
-      height: 64px;
-    }
-    .toggle.has-train .toggle-label {
-      align-self: start;
-      height: 40px;
     }
     .toggle:hover {
       background: rgba(127, 127, 127, 0.08);
@@ -580,6 +571,10 @@ class GtfsCommuteTrainDialog extends LitElement {
     .travelled .chevron {
       border-color: var(--primary-color);
       color: var(--primary-color);
+    }
+    .train.at-toggle {
+      top: 8px;
+      bottom: auto;
     }
     .train {
       position: absolute;
