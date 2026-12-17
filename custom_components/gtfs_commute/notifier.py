@@ -195,18 +195,13 @@ class LiveNotifier:
         self.riding.discard(person)
         follow = self.follows.get(person)
         if follow is not None and follow[2]:
-            # Following one train: waited for at its origin station, otherwise
-            # shown as if on board, wherever the person is.
+            # Following one train: waited for (as at the station) until it
+            # leaves the person's origin, then shown as if on board, wherever
+            # the person is.
             route = self._route(follow[0])
             if route is None:
                 return None
-            here = self._route(travel.route) if travel is not None else None
-            if (
-                travel is not None
-                and travel.state == AT_STATION
-                and here is not None
-                and here.origin == route.origin
-            ):
+            if self._before_departure(route, follow[2], now, live):
                 return self._waiting(person, route, STATION, now, live, memory)
             return self._ride(person, route, follow[2], now, live)
         if (
@@ -225,6 +220,29 @@ class LiveNotifier:
         if route is None:
             return None
         return self._waiting(person, route, phase, now, live, memory)
+
+    def _before_departure(
+        self, route: RouteConfig, key: str, now: datetime, live: bool
+    ) -> bool:
+        """Return whether a train has not left the route's origin yet."""
+        departure = next(
+            (
+                d
+                for d in self.coordinator.departures_window(
+                    route.subentry_id, RIDE_BEFORE, RIDE_AFTER
+                )
+                if _key(d) == key
+            ),
+            None,
+        )
+        if departure is None:
+            return False
+        leaves = (
+            departure.expected_departure
+            if live and not departure.cancelled
+            else departure.scheduled_departure
+        )
+        return leaves > now
 
     def _base(
         self, person: str, route: RouteConfig, phase: str, now: datetime, live: bool

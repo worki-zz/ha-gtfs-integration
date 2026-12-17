@@ -206,6 +206,7 @@ async def test_get_train_and_follow_it(
     hass: HomeAssistant,
     feed_mock: AiohttpClientMocker,
     config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     calls = _phone(hass, "iOS")
     _person(hass, 47.6, 18.5)
@@ -236,16 +237,10 @@ async def test_get_train_and_follow_it(
         blocking=True,
     )
     await hass.async_block_till_done(wait_background_tasks=True)
-    expected = dt_util.as_local(second.expected_arrival).strftime("%H:%M")
+    # Before it leaves: waited for, even far from the station.
+    expected = dt_util.as_local(second.expected_departure).strftime("%H:%M")
     assert calls[-1].data["data"]["critical_text"] == expected
-    assert calls[-1].data["title"].endswith("to Budapest-Kelenföld")
-    assert "Next stop" in calls[-1].data["message"]
-
-    # At its origin station the followed train is waited for.
-    _person(hass, *BIA)
-    await hass.async_block_till_done(wait_background_tasks=True)
     assert "Next stop" not in calls[-1].data["message"]
-    assert calls[-1].data["title"].startswith(second.line or second.train)
     result = await hass.services.async_call(
         "gtfs_commute",
         "get_train",
@@ -258,3 +253,14 @@ async def test_get_train_and_follow_it(
     travel = hass.states.get("sensor.mav_travel_kristof")
     assert travel is not None
     assert travel.attributes["following"] == train
+
+    # Once it left: shown as if on board, wherever the person is.
+    freezer.move_to(second.expected_departure + timedelta(minutes=2))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    assert coordinator.notifier is not None
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    expected = dt_util.as_local(second.expected_arrival).strftime("%H:%M")
+    assert calls[-1].data["data"]["critical_text"] == expected
+    assert calls[-1].data["title"].endswith("to Budapest-Kelenföld")
+    assert "Next stop" in calls[-1].data["message"]
