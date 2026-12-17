@@ -119,3 +119,19 @@ def test_coupled_trips_are_one_train() -> None:
     # The part with realtime data wins over a line name.
     live = replace(coupled, realtime=True)
     assert merge_coupled([s12, live]) == [live]
+
+
+def test_platform_of_another_station_is_ignored() -> None:
+    index = _index()
+    feed = parse_trip_updates(TRIP_UPDATES)
+    key = route_key(*ROUTES[1])
+    first = index.departures(key, NOW, feed, 5, DAY)[0]
+    assert first.platform == "11"
+    # The same call, but the timetable says it is another station.
+    trip_id, origin_index, _ = next(
+        t for t in index.timetable["routes"][key]["trips"] if t[0] == first.trip_id
+    )
+    index.timetable["trips"][trip_id]["stops"][origin_index][4] = "005501057"
+    again = index.departures(key, NOW, feed, 5, DAY)[0]
+    assert again.trip_id == first.trip_id
+    assert again.platform is None
