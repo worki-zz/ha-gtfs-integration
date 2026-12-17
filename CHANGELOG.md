@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.3
+
+- Train details: when the train is still at hidden stops, its icon stands in place of the toggle's chevron (not on the rail below it), and the toggle keeps its normal height.
+- Train details: stops sit closer together (just room for the train icon between them).
+
 ## 0.8.2
 
 - Train details: the stop before boarding is always shown, and a single earlier or later stop is shown instead of a toggle.
