@@ -158,8 +158,10 @@ the line's colours from the timetable. In the footer **Later** shows more
 trains with each tap, **Earlier** the trains that left, and the reset button
 in the middle goes back to the default view.
 
-Tap a train for its details: its stops from where you board (5 by default,
-more with a tap), expected times, platforms and where the train is now, and
+Tap a train for its details: its stops from the one before where you board to
+where you get off (a single earlier or later stop is shown too; with more than
+5 stops in between, runs of 3 or more are folded, keeping the train's last and
+next stop; more with a tap), expected times, platforms and where the train is now, and
 **Follow this train**. **Later** and **Earlier** reach 24 hours ahead and back.
 
 With several routes, tap the icon for the next route, or the title for the list.

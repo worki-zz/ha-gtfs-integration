@@ -1,8 +1,12 @@
 // Pure: the rows of the train details dialog.
 import type { TrainStop } from "./types";
 
-/** Stops shown by default at most (boarding to alighting). */
-export const MAX_STOPS = 5;
+/** Stops between boarding and alighting shown without collapsing. */
+export const MAX_BETWEEN = 5;
+/** Earlier or later stops hidden behind a toggle only from this many. */
+export const MIN_GROUP = 2;
+/** In between, only runs longer than this are hidden. */
+export const MIN_HIDDEN = 2;
 
 export interface StopItem {
   kind: "stop";
@@ -80,13 +84,6 @@ export function trainItems(
 ): Item[] {
   if (!stops.length) return [];
   const lastIndex = stops.length - 1;
-  // A single earlier stop is shown too when it still fits.
-  const defaultFirst = board === 1 && alight - board + 2 <= MAX_STOPS ? 0 : board;
-  const first = expanded.earlier ? 0 : defaultFirst;
-  const last = expanded.more ? lastIndex : alight;
-  // Many stops between boarding and alighting: only the two ends.
-  const between = alight - board - 1;
-  const collapse = !expanded.middle && alight - board + 1 > MAX_STOPS;
   const travelled = (index: number) => index <= position;
 
   const stopItem = (index: number): StopItem => ({
@@ -102,43 +99,58 @@ export function trainItems(
     first: index === 0,
     last: index === lastIndex,
   });
+  const toggle = (kind: ToggleKind, start: number, end: number): ToggleItem => ({
+    kind: "toggle",
+    toggle: kind,
+    count: end - start + 1,
+    travelled: position >= start,
+    trainHere: position >= start && position <= end,
+  });
+
+  // Hidden by default: the stops before the one before boarding and after
+  // alighting (a single one is shown instead of a toggle), and, with many
+  // stops in between, runs of more than MIN_HIDDEN of those.
+  const hiddenEarlier = !expanded.earlier && board - 1 >= MIN_GROUP ? board - 1 : 0;
+  const hiddenLater = !expanded.more && lastIndex - alight >= MIN_GROUP ? lastIndex - alight : 0;
+  const hidden = new Set<number>();
+  if (!expanded.middle && alight - board - 1 > MAX_BETWEEN) {
+    const shown = new Set([board, alight]);
+    if (position >= board && position < alight) {
+      shown.add(position);
+      shown.add(position + 1);
+    }
+    let run: number[] = [];
+    for (let index = board + 1; index <= alight; index++) {
+      if (!shown.has(index)) {
+        run.push(index);
+        continue;
+      }
+      if (run.length > MIN_HIDDEN) run.forEach((i) => hidden.add(i));
+      run = [];
+    }
+  }
 
   const items: Item[] = [];
-  if (first > 0) {
-    items.push({
-      kind: "toggle",
-      toggle: "earlier",
-      count: first,
-      travelled: position >= 0,
-      trainHere: position >= 0 && position < first,
-    });
-  } else if (expanded.earlier && defaultFirst > 0) {
+  if (hiddenEarlier) {
+    items.push(toggle("earlier", 0, hiddenEarlier - 1));
+  } else if (expanded.earlier && board - 1 >= MIN_GROUP) {
     items.push({ kind: "toggle", toggle: "hide_earlier", count: 0, travelled: false, trainHere: false });
   }
-  for (let index = first; index <= last; index++) {
-    if (collapse && index > board && index < alight) {
-      if (index === board + 1) {
-        items.push({
-          kind: "toggle",
-          toggle: "middle",
-          count: between,
-          travelled: travelled(board),
-          trainHere: position > board && position < alight - 1,
-        });
+  const last = lastIndex - hiddenLater;
+  for (let index = hiddenEarlier; index <= last; index++) {
+    if (hidden.has(index)) {
+      if (!hidden.has(index - 1)) {
+        let end = index;
+        while (hidden.has(end + 1)) end++;
+        items.push(toggle("middle", index, end));
       }
       continue;
     }
     items.push(stopItem(index));
   }
-  if (last < lastIndex) {
-    items.push({
-      kind: "toggle",
-      toggle: "more",
-      count: lastIndex - last,
-      travelled: travelled(last),
-      trainHere: false,
-    });
-  } else if (expanded.more && alight < lastIndex) {
+  if (hiddenLater) {
+    items.push({ ...toggle("more", last + 1, lastIndex), trainHere: false });
+  } else if (expanded.more && lastIndex - alight >= MIN_GROUP) {
     items.push({ kind: "toggle", toggle: "fewer", count: 0, travelled: false, trainHere: false });
   }
   return items;
