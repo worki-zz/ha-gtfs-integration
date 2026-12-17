@@ -315,15 +315,17 @@ class GtfsCommuteTrainDialog extends LitElement {
       const onBoard = this._position() >= train.board;
       return html`<div class="footer">
         <div class="following">
-          <ha-icon-button
-            class="bell-on"
-            .label=${t("stop_following")}
-            .path=${BELL}
+          <ha-button
+            appearance="filled"
+            variant="neutral"
+            title=${t("stop_following")}
             ?disabled=${this._busy}
             @click=${() => this._follow(false)}
-          ></ha-icon-button>
+          >
+            <ha-svg-icon slot="start" .path=${BELL}></ha-svg-icon>
+            ${t("following")}
+          </ha-button>
           <div>
-            <div class="following-title">${t("following")}</div>
             <div class="following-sub">
               ${onBoard
                 ? t("following_until", { station: train.stops[train.alight]?.name ?? "" })
@@ -646,16 +648,7 @@ class GtfsCommuteTrainDialog extends LitElement {
       min-width: 0;
       display: flex;
       align-items: center;
-      gap: 4px;
-      /* The bell button's icon lines up with the footer's padding. */
-      margin-left: -12px;
-      color: var(--primary-text-color);
-    }
-    /* On: a secondary (neutral) filled button, like the card's header bell. */
-    .bell-on {
-      flex: none;
-      border-radius: 50%;
-      background: var(--ha-color-fill-neutral-normal-resting, var(--secondary-background-color));
+      gap: 12px;
     }
     .status.scheduled {
       color: var(--secondary-text-color);
@@ -663,12 +656,6 @@ class GtfsCommuteTrainDialog extends LitElement {
     .line .number {
       margin-left: 4px;
       font-weight: 400;
-    }
-    .following-title {
-      font-size: 14px;
-      font-weight: 500;
-      line-height: 20px;
-      color: var(--primary-text-color);
     }
     .following-sub {
       font-size: 12px;

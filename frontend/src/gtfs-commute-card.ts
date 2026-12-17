@@ -300,12 +300,24 @@ class GtfsCommuteCard extends LitElement {
     const following =
       findFollowedRoute(this.hass, person) ===
       `${String(route.attributes.origin ?? "")}|${String(route.attributes.destination ?? "")}`;
-    return html`<ha-icon-button
-      class="station-follow ${following ? "on" : ""}"
-      .label=${following ? t("stop_station_follow") : t("station_follow")}
-      .path=${following ? BELL : BELL_OUTLINE}
-      @click=${() => this._toggleStationFollow(route.entity_id, person, following)}
-    ></ha-icon-button>`;
+    const toggle = (): void => this._toggleStationFollow(route.entity_id, person, following);
+    // On: HA's secondary (neutral, filled) button; off: a plain icon button.
+    return following
+      ? html`<ha-button
+          class="station-follow"
+          appearance="filled"
+          variant="neutral"
+          size="s"
+          title=${t("stop_station_follow")}
+          @click=${toggle}
+          ><ha-svg-icon .path=${BELL}></ha-svg-icon
+        ></ha-button>`
+      : html`<ha-icon-button
+          class="station-follow"
+          .label=${t("station_follow")}
+          .path=${BELL_OUTLINE}
+          @click=${toggle}
+        ></ha-icon-button>`;
   }
 
   private _toggleStationFollow(entity: string, person: string | undefined, following: boolean): void {
@@ -844,12 +856,6 @@ class GtfsCommuteCard extends LitElement {
     .station-follow {
       flex: none;
       color: var(--secondary-text-color);
-    }
-    /* On: a secondary (neutral) filled button. */
-    .station-follow.on {
-      border-radius: 50%;
-      color: var(--primary-text-color);
-      background: var(--ha-color-fill-neutral-normal-resting, var(--secondary-background-color));
     }
     .live {
       flex: none;
