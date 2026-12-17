@@ -232,7 +232,7 @@ def test_boarding_clears_station_item_and_starts_ride() -> None:
     assert ride.title == "S12 to Budapest-Kelenföld"
     assert ride.critical_text == "14:58"
     assert ride.icon == ICON_ON_TRAIN
-    assert _text(ride) == "Next stop Törökbálint"
+    assert _text(ride) == "14:58 at Budapest-Kelenföld\nNext stop Törökbálint"
     assert ride.progress == (8, 26)
     assert ride.relevance == 0.6
 
@@ -242,7 +242,12 @@ def test_ride_delay_change_sounds() -> None:
     plan(_ride(delay=1), memory)
     item = _one(plan(_ride(delay=3, next_stop="Budaörs"), memory))
     assert item.sound
-    assert _text(item) == "Delay: +3 min\nNext stop Budaörs"
+    assert (
+        _text(item) == "14:58 at Budapest-Kelenföld\nDelay: +3 min\nNext stop Budaörs"
+    )
+    assert payload(item, android=True)["message"].startswith(
+        "<b>14:58</b> at Budapest-Kelenföld<br>"
+    )
     assert item.color == RED
 
 

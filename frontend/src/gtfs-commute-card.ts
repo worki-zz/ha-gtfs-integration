@@ -845,9 +845,6 @@ class GtfsCommuteCard extends LitElement {
       flex: none;
       color: var(--secondary-text-color);
     }
-    .station-follow.on {
-      color: var(--red-color, var(--error-color));
-    }
     .live {
       flex: none;
       width: 48px;

@@ -115,6 +115,9 @@ class Notification:
     # in the status bar), before the first line when that is a status line.
     time: str = ""
     status_line: bool = False
+    # Where the time applies (" at Biatorbágy"): then the time and this are a
+    # line of their own on both systems.
+    time_place: str = ""
 
     def content(self) -> tuple[Any, ...]:
         """Return what the person sees, to skip sending the same again."""
@@ -129,6 +132,7 @@ class Notification:
             self.progress,
             self.time,
             self.status_line,
+            self.time_place,
         )
 
 
@@ -400,7 +404,7 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
             max(ride.progress_max, 1),
         ),
         time=_hhmm(ride.arrival),
-        status_line=bool(first),
+        time_place=f" at {situation.destination}",
     )
 
 
@@ -429,7 +433,9 @@ def _html(item: Notification) -> str:
     lines = ["".join(part(t, s) for t, s in line) for line in item.lines]
     if item.time:
         time = f"<b>{html.escape(item.time)}</b>"
-        if item.status_line and lines:
+        if item.time_place:
+            lines.insert(0, time + html.escape(item.time_place, quote=False))
+        elif item.status_line and lines:
             lines[0] = f"{time} · {lines[0]}"
         else:
             lines.insert(0, time)
@@ -470,4 +476,7 @@ def payload(
         if url:
             data["url"] = url
         message = _text(item.lines)
+        if item.time_place:
+            place = item.time + item.time_place
+            message = f"{place}\n{message}" if message else place
     return {"title": item.title, "message": message or item.title, "data": data}
