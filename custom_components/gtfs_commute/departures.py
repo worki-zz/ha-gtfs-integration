@@ -280,7 +280,11 @@ class TimetableIndex:
                 arrival_delay = estimate.arrival_delay
                 departure_delay = estimate.departure_delay
                 skipped = estimate.skipped
-                if estimate.exact and estimate.stop_id:
+                if (
+                    estimate.exact
+                    and estimate.stop_id
+                    and _same_station(stop, estimate.stop_id)
+                ):
                     platform = self.timetable["platforms"].get(estimate.stop_id)
                     if platform is None:
                         # MÁV names the platform in the stop id: <station>_<n>.
@@ -346,7 +350,13 @@ class TimetableIndex:
         arrival_delay = at_destination.arrival_delay
         if arrival_delay is None:
             arrival_delay = delay
-        platform_stop_id = at_origin.stop_id if at_origin.exact else None
+        platform_stop_id = (
+            at_origin.stop_id
+            if at_origin.exact
+            and at_origin.stop_id
+            and _same_station(origin, at_origin.stop_id)
+            else None
+        )
         return Departure(
             trip_id=trip_id,
             service_date=service_date,
@@ -372,3 +382,14 @@ class TimetableIndex:
             cancelled=cancelled,
             realtime=update is not None and update.live,
         )
+
+
+def _same_station(stop: list[Any] | list[object], stop_id: str) -> bool:
+    """Whether a realtime stop id (<station>_<platform>) is the call's station.
+
+    A feed that numbers the calls differently would otherwise give one
+    station the platform of another.
+    """
+    if len(stop) < 5 or not stop[4]:
+        return True
+    return stop_id.split("_", maxsplit=1)[0] == str(stop[4]).split("_", maxsplit=1)[0]

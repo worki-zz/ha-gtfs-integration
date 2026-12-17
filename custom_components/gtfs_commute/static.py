@@ -15,7 +15,7 @@ import io
 from typing import Any, TypedDict
 import zipfile
 
-TIMETABLE_FORMAT = 2
+TIMETABLE_FORMAT = 3
 
 
 class StaticFeedError(Exception):
@@ -31,7 +31,7 @@ class TripInfo(TypedDict):
     text_color: str | None
     train: str
     headsign: str
-    # [stop_sequence, station name, arrival seconds, departure seconds]
+    # [stop_sequence, station name, arrival seconds, departure seconds, station id]
     stops: list[list[Any]]
 
 
@@ -254,7 +254,7 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
             "headsign": row.get("trip_headsign")
             or station_name.get(trip_calls[-1][1], ""),
             "stops": [
-                [seq, station_name.get(station, station), arrival, departure]
+                [seq, station_name.get(station, station), arrival, departure, station]
                 for seq, station, arrival, departure in trip_calls
             ],
         }
