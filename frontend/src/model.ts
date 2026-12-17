@@ -46,6 +46,8 @@ export interface Selection {
  * Pick the rows of the card from every known departure.
  *
  * @param pastMinutes departed trains are shown this far back (0: none)
+ * @param recentMinutes trains that left this recently are shown and count
+ *   towards ``count``
  * @param hideWithin trains leaving sooner than this many minutes are hidden
  * @param keep trains already shown as still to leave: without earlier trains,
  *   the last of them that left stays (grey) instead of disappearing
@@ -57,6 +59,7 @@ export function selectRows(
   hideWithin: number,
   pastMinutes: number,
   keep: ReadonlySet<string> = new Set(),
+  recentMinutes = 0,
 ): Selection {
   const seen = new Set<string>();
   const rows: Row[] = [];
@@ -72,13 +75,16 @@ export function selectRows(
   // Departed trains of the window, and the last train already shown as
   // still to leave (or the person's own) even when it left earlier.
   const kept = departed.filter((row) => keep.has(row.key)).slice(-1);
+  const recent = departed.filter((row) => row.leftMinutes <= recentMinutes || kept.includes(row));
   const past = departed.filter(
-    (row) => (pastMinutes > 0 && row.leftMinutes <= pastMinutes) || kept.includes(row),
+    (row) => (pastMinutes > 0 && row.leftMinutes <= pastMinutes) || recent.includes(row),
   );
   const ahead = rows.filter(
     (row) => !row.departed && row.time.getTime() - now >= hideWithin * 60000,
   );
-  return { past, upcoming: ahead.slice(0, count), following: ahead[count] };
+  // Trains that just left count towards the number of trains shown.
+  const shown = Math.max(1, count - recent.length);
+  return { past, upcoming: ahead.slice(0, shown), following: ahead[shown] };
 }
 
 /** "Updated ... ago" in seconds, minutes or hours. */

@@ -5,10 +5,11 @@ import { defineElement } from "./define";
 import { loadDashboardElements } from "./elements";
 import { translator } from "./i18n";
 import { age, gtfsColor, selectRows, type Row } from "./model";
-import { openTrainDialog } from "./train-dialog";
+import { BELL, BELL_OUTLINE, openTrainDialog } from "./train-dialog";
 import {
   cssColor,
   findFollowed,
+  findFollowedRoute,
   findTravel,
   personOf,
   routeColor,
@@ -291,6 +292,30 @@ class GtfsCommuteCard extends LitElement {
     }
   }
 
+  /** Bell of the station follow (live notifications of the route's next trains). */
+  private _renderStationFollow(route: HassEntity): TemplateResult | typeof nothing {
+    if (!this.hass || !this._config) return nothing;
+    const t = translator(this.hass);
+    const person = personOf(this.hass, this._config);
+    const following =
+      findFollowedRoute(this.hass, person) ===
+      `${String(route.attributes.origin ?? "")}|${String(route.attributes.destination ?? "")}`;
+    return html`<ha-icon-button
+      class="station-follow ${following ? "on" : ""}"
+      .label=${following ? t("stop_station_follow") : t("station_follow")}
+      .path=${following ? BELL : BELL_OUTLINE}
+      @click=${() => this._toggleStationFollow(route.entity_id, person, following)}
+    ></ha-icon-button>`;
+  }
+
+  private _toggleStationFollow(entity: string, person: string | undefined, following: boolean): void {
+    if (!this.hass) return;
+    const data: Record<string, unknown> = { entity_id: entity };
+    if (person) data.person = person;
+    if (following) data.duration = 0;
+    void this.hass.callService(DOMAIN, "follow_route", data);
+  }
+
   private _startFast(): void {
     const entity = this._entity();
     if (!this.hass || !entity) return;
@@ -420,8 +445,9 @@ class GtfsCommuteCard extends LitElement {
       this._now,
       compact ? 1 : this._config.count + this._extra,
       this._config.hide_within,
-      compact ? 0 : Math.max(this._pastMinutes(), RECENT_DEPARTED_MINUTES),
+      compact ? 0 : this._pastMinutes(),
       compact ? undefined : keep,
+      compact ? 0 : RECENT_DEPARTED_MINUTES,
     );
     for (const row of selection.upcoming) this._seen.add(row.key);
     const problem = attributes.problem as string | undefined;
@@ -515,6 +541,7 @@ class GtfsCommuteCard extends LitElement {
                   ${stale ? html`<span class="alert">!</span>` : html`<ha-icon icon="mdi:refresh"></ha-icon>`}
                 </ha-icon-button>`
               : nothing}
+          ${this._renderStationFollow(route)}
         </div>
         ${this._menuOpen ? this._renderMenu(items) : nothing}
         ${problemText ? html`<div class="problem">${problemText}</div>` : nothing}
@@ -813,9 +840,13 @@ class GtfsCommuteCard extends LitElement {
       color: var(--error-color);
     }
     .refresh,
-    .reset {
+    .reset,
+    .station-follow {
       flex: none;
       color: var(--secondary-text-color);
+    }
+    .station-follow.on {
+      color: var(--red-color, var(--error-color));
     }
     .live {
       flex: none;
