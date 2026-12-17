@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The bell while following is `mdi:bell-badge`.
 - Bell button on (card header and train details): a secondary filled background.
 - Train details: the rail is blue only down to the train, not to the next stop.
 - Live notifications: "+25 min delay" instead of "Delay: +25 min", and "Next: 23:55" with a colon.
