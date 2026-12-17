@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Follow this train: the live notification shows the train as if you were on it (arrival where you get off, next stop, progress) wherever you are, instead of waiting for it at the station. Following a route without a train is unchanged.
+- Follow this train: the live notification shows the train as if you were on it (arrival where you get off, next stop, progress) wherever you are, except at its origin station, where you wait for it as at the station. Following a route without a train is unchanged.
 
 ## 0.8.6
 

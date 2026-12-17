@@ -195,9 +195,20 @@ class LiveNotifier:
         self.riding.discard(person)
         follow = self.follows.get(person)
         if follow is not None and follow[2]:
-            # Following one train: shown as if on board, wherever the person is.
+            # Following one train: waited for at its origin station, otherwise
+            # shown as if on board, wherever the person is.
             route = self._route(follow[0])
-            return self._ride(person, route, follow[2], now, live) if route else None
+            if route is None:
+                return None
+            here = self._route(travel.route) if travel is not None else None
+            if (
+                travel is not None
+                and travel.state == AT_STATION
+                and here is not None
+                and here.origin == route.origin
+            ):
+                return self._waiting(person, route, STATION, now, live, memory)
+            return self._ride(person, route, follow[2], now, live)
         if (
             notifying
             and travel is not None

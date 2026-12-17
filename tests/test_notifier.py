@@ -240,6 +240,12 @@ async def test_get_train_and_follow_it(
     assert calls[-1].data["data"]["critical_text"] == expected
     assert calls[-1].data["title"].endswith("to Budapest-Kelenföld")
     assert "Next stop" in calls[-1].data["message"]
+
+    # At its origin station the followed train is waited for.
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "Next stop" not in calls[-1].data["message"]
+    assert calls[-1].data["title"].startswith(second.line or second.train)
     result = await hass.services.async_call(
         "gtfs_commute",
         "get_train",
