@@ -44,7 +44,7 @@
             "approach_radius": "Approaching radius",
             "delay_threshold": "Delay change that sounds",
             "missed_buffer": "Missed train after",
-            "skip_nearest": "Not picked by location for"
+            "preferred": "Preferred for"
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
@@ -52,7 +52,7 @@
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "skip_nearest": "When these people are not travelling, the card does not show this route just because its departure station is the nearest. At the station or approaching it, the route is still picked."
+            "preferred": "Shown by location for these people. Others only at the station."
           }
         },
         "reconfigure": {
@@ -66,7 +66,7 @@
             "approach_radius": "Approaching radius",
             "delay_threshold": "Delay change that sounds",
             "missed_buffer": "Missed train after",
-            "skip_nearest": "Not picked by location for"
+            "preferred": "Preferred for"
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
@@ -74,7 +74,7 @@
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "skip_nearest": "When these people are not travelling, the card does not show this route just because its departure station is the nearest. At the station or approaching it, the route is still picked."
+            "preferred": "Shown by location for these people. Others only at the station."
           }
         }
       },

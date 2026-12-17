@@ -232,19 +232,30 @@ async def test_route_skip_nearest(
 ) -> None:
     config_entry.add_to_hass(hass)
     hass.states.async_set("person.kristof", "home")
+    hass.states.async_set("person.anna", "home")
+    hass.config_entries.async_update_entry(
+        config_entry, options={"persons": ["person.kristof", "person.anna"]}
+    )
     result = await hass.config_entries.subentries.async_init(
         (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
     )
+    # Every followed person prefers a new route.
+    schema = result["data_schema"]
+    assert schema is not None
+    preferred = next(key for key in schema.schema if key == "preferred")
+    assert preferred.default() == ["person.kristof", "person.anna"]
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
         {
             "origin": "Budapest-Déli",
             "destination": "Biatorbágy",
-            "skip_nearest": ["person.kristof"],
+            "preferred": ["person.anna"],
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    # The people left out are stored.
     assert result["data"]["skip_nearest"] == ["person.kristof"]
+    assert "preferred" not in result["data"]
     await hass.async_block_till_done(wait_background_tasks=True)
 
 

@@ -46,6 +46,7 @@ from .const import (
     CONF_NOTIFY_PERSONS,
     CONF_ORIGIN,
     CONF_PERSONS,
+    CONF_PREFERRED,
     CONF_PROVIDER,
     CONF_SKIP_NEAREST,
     CONF_STATION_RADIUS,
@@ -249,6 +250,7 @@ class RouteSubentryFlow(ConfigSubentryFlow):
         entry = self._get_entry()
         errors: dict[str, str] = {}
         stations = _known_stations(entry)
+        followed: list[str] = list(entry.options.get(CONF_PERSONS, []))
         if user_input is not None:
             origin = " ".join(user_input[CONF_ORIGIN].split())
             destination = " ".join(user_input[CONF_DESTINATION].split())
@@ -291,7 +293,8 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                             user_input.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER)
                         ),
                     }
-                    skip = list(user_input.get(CONF_SKIP_NEAREST, []))
+                    preferred = set(user_input.get(CONF_PREFERRED, followed))
+                    skip = [person for person in followed if person not in preferred]
                     if skip:
                         data[CONF_SKIP_NEAREST] = skip
                     title = f"{origin_name} → {destination_name}"
@@ -337,7 +340,15 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     default=defaults.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER),
                 ): _number(0, 15, "min"),
                 vol.Optional(
-                    CONF_SKIP_NEAREST, default=defaults.get(CONF_SKIP_NEAREST, [])
+                    CONF_PREFERRED,
+                    default=defaults.get(
+                        CONF_PREFERRED,
+                        [
+                            person
+                            for person in followed
+                            if person not in defaults.get(CONF_SKIP_NEAREST, [])
+                        ],
+                    ),
                 ): EntitySelector(EntitySelectorConfig(domain="person", multiple=True)),
             }
         )
