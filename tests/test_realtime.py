@@ -66,3 +66,19 @@ def test_before_first_update() -> None:
     trip = TripRealtime("t", None, updates=[StopUpdate(4, "x", departure_delay=60)])
     estimate = estimate_call(trip, 2, None, None)
     assert estimate.departure_delay is None
+
+
+def test_not_started_without_delay_is_not_live() -> None:
+    feed = parse_trip_updates(TRIP_UPDATES)
+    assert feed.timestamp is not None
+    later = feed.trips[("36802685", "20261216")]
+    assert (later.updates[0].departure_time or 0) > feed.timestamp
+    assert not later.live
+    live = [trip for trip in feed.trips.values() if trip.live]
+    assert 0 < len(live) < len(feed.trips)
+    assert all(
+        (trip.updates[0].departure_time or trip.updates[0].arrival_time or 0)
+        <= feed.timestamp
+        or any(s.departure_delay or s.arrival_delay for s in trip.updates)
+        for trip in live
+    )
