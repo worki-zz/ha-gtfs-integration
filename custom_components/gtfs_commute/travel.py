@@ -94,6 +94,19 @@ def distance(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 2 * EARTH_RADIUS * math.asin(math.sqrt(h))
 
 
+def nearest_route(zones: Sequence[Zone], position: Position) -> str | None:
+    """Return the route whose origin station is the nearest (None if unknown)."""
+    if position.accuracy > MAX_ACCURACY:
+        return None
+    here = _point(position)
+    near = [
+        (distance(here, zone.origin), zone.route)
+        for zone in zones
+        if zone.origin is not None
+    ]
+    return min(near)[1] if near else None
+
+
 def _point(position: Position) -> tuple[float, float]:
     return (position.latitude, position.longitude)
 

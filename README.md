@@ -89,6 +89,8 @@ without getting closer. While anyone is not `idle`, fast refresh is kept on.
 `on_train` is an estimate from positions and train times; a car leaving the
 station towards the arrival station as a train leaves looks the same.
 
+The sensor's `nearest` attribute names the route (`origin`, `destination`)
+whose origin station is the nearest to the person's last position.
 The sensor's `following` attribute names the train the person follows
 (`trip_id`, `service_date`); the card highlights that train like the one they
 are on.
@@ -166,8 +168,9 @@ next stop; more with a tap), expected times, platforms and where the train is no
 
 With several routes, tap the icon for the next route, or the title for the list.
 With `follow_location` the card shows the route of the person's **Travel**
-sensor (approaching, at the station or on a train) and the first route
-otherwise; a route chosen by hand stays until the travel state changes, the
+sensor (approaching, at the station or on a train), otherwise the route whose
+origin station is the nearest to the person (the first route without a
+position); a route chosen by hand stays until the travel state changes, the
 reset button or a reload. On a train, its row is highlighted with
 *On board · <arrival station> at <time>*. A card with `entity:` (before 0.5)
 still works as a single route.
