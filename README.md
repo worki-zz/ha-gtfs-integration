@@ -125,9 +125,10 @@ status only shows in the status bar.
 
 To get them away from the station, call `gtfs_commute.follow_route` (the
 route's next trains, as at the station), or tap **Follow this train** in a
-train's details on the card: at its origin station you wait for that train
-(as at the station), anywhere else it is shown as if you were on it (its
-arrival where you get off, next stop, progress).
+train's details on the card: until it leaves your origin station you wait
+for that train (as at the station), wherever you are; once it left, it is
+shown as if you were on it (its arrival where you get off, next stop,
+progress).
 
 ## Card
 
