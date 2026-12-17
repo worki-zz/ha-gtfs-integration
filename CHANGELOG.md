@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.7
 
 - Route setup: **Preferred for** (followed people, all by default). For a person left out, the route is never the `nearest` one while they are idle (the card picks the next nearest route instead); at its station or approaching it, it is still picked.
 - Card: a bell button at the top right of the header follows the route as a station (live notifications of its next trains); filled red while on, tap again to stop. The refresh button / live dot stays to its left. The Travel sensor has a `following_route` attribute.
