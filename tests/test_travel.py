@@ -22,6 +22,7 @@ from custom_components.gtfs_commute.travel import (
     Zone,
     distance,
     expire,
+    nearest_route,
     step,
 )
 
@@ -52,6 +53,15 @@ def _run(*positions: Position, trains: list[Train] | None = None) -> TravelState
 
 def test_distance() -> None:
     assert 14_000 < distance(BIA, KEL) < 14_300
+
+
+def test_nearest_route() -> None:
+    kel_bia = Zone("kel_bia", KEL, BIA, 500, 3000)
+    zones = [ZONE, kel_bia]
+    assert nearest_route(zones, _at(0.3, 0)) == "bia_kel"
+    assert nearest_route(zones, _at(0.7, 0)) == "kel_bia"
+    far = Position(KEL[0], KEL[1], 5000, T0)
+    assert nearest_route(zones, far) is None
 
 
 def test_idle_far_away() -> None:
@@ -172,6 +182,11 @@ async def test_travel_sensor_and_fast_refresh(
     assert sensor == "sensor.mav_travel_kristof"
     assert hass.states.get(sensor).state == IDLE  # type: ignore[union-attr]
     assert hass.states.get(switch).state == "off"  # type: ignore[union-attr]
+    # Far from every station: the nearest origin still picks a route.
+    assert hass.states.get(sensor).attributes["nearest"] == {  # type: ignore[union-attr]
+        "origin": "Biatorbágy",
+        "destination": "Budapest-Kelenföld",
+    }
 
     # At Biatorbágy station.
     hass.states.async_set(

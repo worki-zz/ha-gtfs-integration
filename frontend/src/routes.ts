@@ -82,6 +82,7 @@ export function personOf(hass: HomeAssistant, config: CardConfig): string | unde
 
 export interface Travel {
   state: string;
+  /** The route's stations (idle: the route with the nearest origin). */
   origin?: string;
   destination?: string;
   /** trip_id|service_date of the train the person is on. */
@@ -106,10 +107,15 @@ export function findTravel(hass: HomeAssistant, person: string | undefined): Tra
   if (!sensor) return undefined;
   const attributes = sensor.attributes;
   const train = attributes.train as Record<string, unknown> | null | undefined;
+  // Idle: the route whose origin station is the nearest.
+  const route =
+    sensor.state === "idle"
+      ? ((attributes.nearest as Record<string, unknown> | null | undefined) ?? {})
+      : attributes;
   return {
     state: sensor.state,
-    origin: attributes.origin as string | undefined,
-    destination: attributes.destination as string | undefined,
+    origin: route.origin as string | undefined,
+    destination: route.destination as string | undefined,
     trainKey: train?.trip_id ? `${String(train.trip_id)}|${String(train.service_date ?? "")}` : undefined,
     arrival: train?.expected_arrival as string | undefined,
   };
@@ -128,7 +134,7 @@ export function findFollowed(hass: HomeAssistant, person: string | undefined): s
 
 /** The route of the travel state among the card's routes, if any. */
 export function travelIndex(hass: HomeAssistant, items: RouteItem[], travel: Travel | undefined): number {
-  if (!travel || travel.state === "idle" || !travel.origin) return -1;
+  if (!travel?.origin) return -1;
   return items.findIndex((item) => {
     const attributes = hass.states[item.entity]?.attributes;
     return attributes?.origin === travel.origin && attributes?.destination === travel.destination;

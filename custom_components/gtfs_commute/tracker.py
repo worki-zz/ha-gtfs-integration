@@ -19,7 +19,17 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .const import TRAVEL_FAST_HOLD
-from .travel import IDLE, Position, Train, TravelState, Zone, expire, step
+from .travel import (
+    IDLE,
+    MAX_ACCURACY,
+    Position,
+    Train,
+    TravelState,
+    Zone,
+    expire,
+    nearest_route,
+    step,
+)
 
 if TYPE_CHECKING:
     from .coordinator import GtfsCommuteCoordinator
@@ -63,6 +73,8 @@ class TravelTracker:
         self.states: dict[str, TravelState] = {
             person: TravelState() for person in persons
         }
+        # Last position of each person (for the nearest station).
+        self.positions: dict[str, Position] = {}
         self._listeners: list[CALLBACK_TYPE] = []
 
     @callback
@@ -107,6 +119,11 @@ class TravelTracker:
             )
         return zones
 
+    def nearest(self, person: str) -> str | None:
+        """Return the route whose origin is the nearest to the person."""
+        position = self.positions.get(person)
+        return nearest_route(self.zones(), position) if position else None
+
     def trains(self, route: str) -> list[Train]:
         """Return the trains of a route around now."""
         return [
@@ -131,8 +148,11 @@ class TravelTracker:
     @callback
     def _update(self, person: str, position: Position) -> None:
         prev = self.states[person]
-        new = step(prev, position, self.zones(), self.trains)
+        zones = self.zones()
+        new = step(prev, position, zones, self.trains)
         self.states[person] = new
+        if position.accuracy <= MAX_ACCURACY:
+            self.positions[person] = position
         if new.state != prev.state or new.route != prev.route:
             _LOGGER.debug("%s: %s -> %s", person, prev.state, new.state)
         self._changed()
