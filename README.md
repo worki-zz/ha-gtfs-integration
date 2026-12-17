@@ -123,8 +123,10 @@ removed on arrival or on leaving the area. A tap opens the feed's
 On Android the message starts with the time in bold, because the short
 status only shows in the status bar.
 
-To get them away from the station, call `gtfs_commute.follow_route`, or tap
-**Follow this train** in a train's details on the card.
+To get them away from the station, call `gtfs_commute.follow_route` (the
+route's next trains, as at the station), or tap **Follow this train** in a
+train's details on the card: that train is shown as if you were on it (its
+arrival where you get off, next stop, progress), wherever you are.
 
 ## Card
 
@@ -184,7 +186,7 @@ still works as a single route.
 - `gtfs_commute.follow_route`: live notifications of a route's next trains for
   `duration` minutes (60 by default; `0` stops), to `person` or the user who
   calls it, wherever they are. With `trip_id` and `service_date` (of a
-  departure) that train first, until it arrives. Also keeps fast refresh on.
+  departure) that train, as if on board, until it arrives. Also keeps fast refresh on.
 - `gtfs_commute.get_train`: every stop of one train (`entity_id`, `trip_id`,
   `service_date`), with realtime times and platforms, where the route boards
   and alights, and whether the person follows it.

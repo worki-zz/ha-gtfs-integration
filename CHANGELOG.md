@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Follow this train: the live notification shows the train as if you were on it (arrival where you get off, next stop, progress) wherever you are, instead of waiting for it at the station. Following a route without a train is unchanged.
+
 ## 0.8.6
 
 - Card: with `follow_location`, when the person is not travelling, the card shows the route whose origin station is the nearest to them (instead of the first route). The Travel sensor has a `nearest` attribute.

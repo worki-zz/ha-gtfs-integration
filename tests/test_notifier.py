@@ -228,7 +228,7 @@ async def test_get_train_and_follow_it(
     assert stops[result["alight"]]["name"] == "Budapest-Kelenföld"
     assert result["following"] is None
 
-    # Follow the second train, not the next one.
+    # Follow the second train, not the next one: shown as if on board.
     await hass.services.async_call(
         "gtfs_commute",
         "follow_route",
@@ -236,8 +236,10 @@ async def test_get_train_and_follow_it(
         blocking=True,
     )
     await hass.async_block_till_done(wait_background_tasks=True)
-    expected = dt_util.as_local(second.expected_departure).strftime("%H:%M")
+    expected = dt_util.as_local(second.expected_arrival).strftime("%H:%M")
     assert calls[-1].data["data"]["critical_text"] == expected
+    assert calls[-1].data["title"].endswith("to Budapest-Kelenföld")
+    assert "Next stop" in calls[-1].data["message"]
     result = await hass.services.async_call(
         "gtfs_commute",
         "get_train",
