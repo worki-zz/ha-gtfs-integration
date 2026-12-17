@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- Train details: the stop before boarding is always shown, and a single earlier or later stop is shown instead of a toggle.
+- Train details: with more than 5 stops between boarding and alighting, runs of 3 or more stops are folded; boarding, alighting and the train's last and next stop always stay visible.
+
 ## 0.8.1
 
 - Card: the train you follow is highlighted in the list too (*Following*), like the train you are on; the Travel sensor has a `following` attribute.
