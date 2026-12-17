@@ -22,6 +22,11 @@ CONF_STATION_RADIUS: Final = "station_radius"
 CONF_APPROACH_RADIUS: Final = "approach_radius"
 DEFAULT_STATION_RADIUS: Final = 500
 DEFAULT_APPROACH_RADIUS: Final = 3000
+# Followed people who prefer the route (form field, all by default). The
+# others are stored in skip_nearest: for them the route is never "the nearest"
+# while they are idle (it is still picked at its station or approaching it).
+CONF_PREFERRED: Final = "preferred"
+CONF_SKIP_NEAREST: Final = "skip_nearest"
 
 # Live notifications of a route (minutes): a delay change at least this large
 # sounds; a train counts as missed this long after it left.

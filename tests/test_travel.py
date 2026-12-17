@@ -64,6 +64,18 @@ def test_nearest_route() -> None:
     assert nearest_route(zones, far) is None
 
 
+def test_nearest_route_skipped() -> None:
+    kel_bia = Zone("kel_bia", KEL, BIA, 500, 3000, frozenset({"person.kristof"}))
+    zones = [ZONE, kel_bia]
+    # Kristóf skips kel_bia: the next nearest route is picked for him only.
+    assert nearest_route(zones, _at(0.9, 0), "person.kristof") == "bia_kel"
+    assert nearest_route(zones, _at(0.9, 0), "person.anna") == "kel_bia"
+    assert nearest_route([kel_bia], _at(0.9, 0), "person.kristof") is None
+    # At its station the skipped route is still the travel state's route.
+    state = step(TravelState(), _at(1, 0), zones, lambda _r: [])
+    assert (state.state, state.route) == (AT_STATION, "kel_bia")
+
+
 def test_idle_far_away() -> None:
     assert _run(_at(0.5, 0)).state == IDLE
 
