@@ -592,6 +592,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
                         "first_update": now.isoformat(),
                         "first_update_minutes_before": minutes_before,
                         "platform": departure.platform,
+                        "stop_id": departure.platform_stop_id,
                         "platform_minutes_before": (
                             minutes_before if departure.platform else None
                         ),
@@ -605,6 +606,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
                     else:
                         item["platform_changed_from"] = item["platform"]
                     item["platform"] = departure.platform
+                    item["stop_id"] = departure.platform_stop_id
                     changed = True
         if changed:
             overflow = len(self.state.platform_log) - PLATFORM_LOG_SIZE
