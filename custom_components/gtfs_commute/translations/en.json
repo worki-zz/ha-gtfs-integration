@@ -52,7 +52,7 @@
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "preferred": "Shown by location for these people. Others only at the station."
+            "preferred": "Shown as the nearest station for these people. Others only at the station."
           }
         },
         "reconfigure": {
@@ -74,7 +74,7 @@
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "preferred": "Shown by location for these people. Others only at the station."
+            "preferred": "Shown as the nearest station for these people. Others only at the station."
           }
         }
       },

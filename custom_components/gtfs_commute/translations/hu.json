@@ -52,7 +52,7 @@
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
             "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
-            "preferred": "Nekik helyzet alapján is megjelenik, másoknak csak az állomáson."
+            "preferred": "Nekik legközelebbi állomásként is megjelenik, másoknak csak az állomáson."
           }
         },
         "reconfigure": {
@@ -74,7 +74,7 @@
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
             "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
-            "preferred": "Nekik helyzet alapján is megjelenik, másoknak csak az állomáson."
+            "preferred": "Nekik legközelebbi állomásként is megjelenik, másoknak csak az állomáson."
           }
         }
       },
