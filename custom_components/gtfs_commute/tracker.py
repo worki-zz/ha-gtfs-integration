@@ -115,6 +115,7 @@ class TravelTracker:
                     else None,
                     station_radius=route.station_radius,
                     approach_radius=route.approach_radius,
+                    skip_nearest=frozenset(route.skip_nearest),
                 )
             )
         return zones
@@ -122,7 +123,7 @@ class TravelTracker:
     def nearest(self, person: str) -> str | None:
         """Return the route whose origin is the nearest to the person."""
         position = self.positions.get(person)
-        return nearest_route(self.zones(), position) if position else None
+        return nearest_route(self.zones(), position, person) if position else None
 
     def trains(self, route: str) -> list[Train]:
         """Return the trains of a route around now."""

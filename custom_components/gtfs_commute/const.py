@@ -22,6 +22,9 @@ CONF_STATION_RADIUS: Final = "station_radius"
 CONF_APPROACH_RADIUS: Final = "approach_radius"
 DEFAULT_STATION_RADIUS: Final = 500
 DEFAULT_APPROACH_RADIUS: Final = 3000
+# People for whom the route is never "the nearest" while they are idle (it is
+# still picked at its station or when they approach it).
+CONF_SKIP_NEAREST: Final = "skip_nearest"
 
 # Live notifications of a route (minutes): a delay change at least this large
 # sounds; a train counts as missed this long after it left.

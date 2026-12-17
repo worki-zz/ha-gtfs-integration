@@ -54,6 +54,8 @@ class Zone:
     destination: tuple[float, float] | None
     station_radius: float
     approach_radius: float
+    # People for whom the route is not picked as the nearest.
+    skip_nearest: frozenset[str] = frozenset()
 
 
 @dataclass(slots=True, frozen=True)
@@ -94,15 +96,20 @@ def distance(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 2 * EARTH_RADIUS * math.asin(math.sqrt(h))
 
 
-def nearest_route(zones: Sequence[Zone], position: Position) -> str | None:
-    """Return the route whose origin station is the nearest (None if unknown)."""
+def nearest_route(
+    zones: Sequence[Zone], position: Position, person: str | None = None
+) -> str | None:
+    """Return the route whose origin station is the nearest (None if unknown).
+
+    Routes that ``person`` skips are left out.
+    """
     if position.accuracy > MAX_ACCURACY:
         return None
     here = _point(position)
     near = [
         (distance(here, zone.origin), zone.route)
         for zone in zones
-        if zone.origin is not None
+        if zone.origin is not None and person not in zone.skip_nearest
     ]
     return min(near)[1] if near else None
 

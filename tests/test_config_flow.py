@@ -224,6 +224,28 @@ async def test_route_radii(hass: HomeAssistant, config_entry: MockConfigEntry) -
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["station_radius"] == 300
     assert result["data"]["approach_radius"] == 2000
+    assert "skip_nearest" not in result["data"]
+
+
+async def test_route_skip_nearest(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    hass.states.async_set("person.kristof", "home")
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            "origin": "Budapest-Déli",
+            "destination": "Biatorbágy",
+            "skip_nearest": ["person.kristof"],
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["skip_nearest"] == ["person.kristof"]
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def test_options_persons(

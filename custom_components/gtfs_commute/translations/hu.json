@@ -43,14 +43,16 @@
             "station_radius": "Állomás körzete",
             "approach_radius": "Közeledés körzete",
             "delay_threshold": "Hangot adó késésváltozás",
-            "missed_buffer": "Lekésett vonat ennyi után"
+            "missed_buffer": "Lekésett vonat ennyi után",
+            "skip_nearest": "Helyzet alapján nem választva"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
             "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
-            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra."
+            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
+            "skip_nearest": "Ha ezek a személyek nem utaznak, a kártya nem azért mutatja ezt az útvonalat, mert az indulási állomása a legközelebbi. Az állomáson vagy felé közeledve továbbra is ez lesz kiválasztva."
           }
         },
         "reconfigure": {
@@ -63,14 +65,16 @@
             "station_radius": "Állomás körzete",
             "approach_radius": "Közeledés körzete",
             "delay_threshold": "Hangot adó késésváltozás",
-            "missed_buffer": "Lekésett vonat ennyi után"
+            "missed_buffer": "Lekésett vonat ennyi után",
+            "skip_nearest": "Helyzet alapján nem választva"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
             "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
-            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra."
+            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
+            "skip_nearest": "Ha ezek a személyek nem utaznak, a kártya nem azért mutatja ezt az útvonalat, mert az indulási állomása a legközelebbi. Az állomáson vagy felé közeledve továbbra is ez lesz kiválasztva."
           }
         }
       },
