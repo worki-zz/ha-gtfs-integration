@@ -132,6 +132,17 @@ export function findFollowed(hass: HomeAssistant, person: string | undefined): s
   return undefined;
 }
 
+/** origin|destination of the route the person follows without a train, if any. */
+export function findFollowedRoute(hass: HomeAssistant, person: string | undefined): string | undefined {
+  if (!person) return undefined;
+  for (const stateObj of Object.values(hass.states)) {
+    if (!isTravelSensor(stateObj, person)) continue;
+    const route = stateObj.attributes.following_route as Record<string, unknown> | null | undefined;
+    if (route?.origin) return `${String(route.origin)}|${String(route.destination ?? "")}`;
+  }
+  return undefined;
+}
+
 /** The route of the travel state among the card's routes, if any. */
 export function travelIndex(hass: HomeAssistant, items: RouteItem[], travel: Travel | undefined): number {
   if (!travel?.origin) return -1;

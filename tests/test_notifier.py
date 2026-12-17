@@ -134,7 +134,7 @@ async def test_follow_route_action(
 ) -> None:
     calls = _phone(hass, "Android")
     _person(hass, 47.6, 18.5)
-    await _setup(hass, config_entry, {})
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
 
     await hass.services.async_call(
         "gtfs_commute",
@@ -148,6 +148,12 @@ async def test_follow_route_action(
     assert data["title"] == "S12 to Budapest-Déli"
     assert data["data"]["channel"] == "Train updates"
     assert "color" in data["data"]
+    travel = hass.states.get("sensor.mav_travel_kristof")
+    assert travel is not None
+    assert travel.attributes["following_route"] == {
+        "origin": "Biatorbágy",
+        "destination": "Budapest-Kelenföld",
+    }
 
     await hass.services.async_call(
         "gtfs_commute",
@@ -253,6 +259,7 @@ async def test_get_train_and_follow_it(
     travel = hass.states.get("sensor.mav_travel_kristof")
     assert travel is not None
     assert travel.attributes["following"] == train
+    assert travel.attributes["following_route"] is None
 
     # Once it left: shown as if on board, wherever the person is.
     freezer.move_to(second.expected_departure + timedelta(minutes=2))

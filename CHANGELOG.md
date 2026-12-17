@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Card: a bell button at the top right of the header follows the route as a station (live notifications of its next trains); filled red while on, tap again to stop. The refresh button / live dot stays to its left. The Travel sensor has a `following_route` attribute.
+- Card: trains that left in the last 10 minutes count towards the number of trains shown.
+- Train details: **Follow this train** and **Stop** are Home Assistant buttons, the close button an HA icon button; the bell is red while following.
 - Follow this train: until the train leaves your origin station you wait for it (as at the station), wherever you are; once it left, the live notification shows it as if you were on it (arrival where you get off, next stop, progress). Following a route without a train is unchanged.
 
 ## 0.8.6

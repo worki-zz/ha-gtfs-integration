@@ -235,7 +235,9 @@ class TravelSensor(_FeedSensor):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATES
-    _unrecorded_attributes = frozenset({"distance", "train", "following", "nearest"})
+    _unrecorded_attributes = frozenset(
+        {"distance", "train", "following", "following_route", "nearest"}
+    )
 
     def __init__(self, coordinator: GtfsCommuteCoordinator, person: str) -> None:
         """Set up the sensor of a person."""
@@ -305,8 +307,22 @@ class TravelSensor(_FeedSensor):
             "since": _iso(travel.since),
             "train": train,
             "following": self._following(),
+            "following_route": self._following_route(),
             "nearest": self._nearest(),
         }
+
+    def _following_route(self) -> dict[str, str] | None:
+        """Return the route the person follows without a train (station follow)."""
+        notifier = self.coordinator.notifier
+        follow = notifier.following(self._person) if notifier is not None else None
+        if follow is None or follow[1] is not None:
+            return None
+        route = next(
+            (r for r in self.coordinator.routes if r.subentry_id == follow[0]), None
+        )
+        if route is None:
+            return None
+        return {"origin": route.origin, "destination": route.destination}
 
     def _nearest(self) -> dict[str, str] | None:
         """Return the route whose origin station is the nearest to the person."""

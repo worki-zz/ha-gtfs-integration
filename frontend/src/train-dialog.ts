@@ -19,9 +19,9 @@ const CHEVRON_UP = "M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z
 const CHEVRON_DOWN = "M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z";
 const TRAIN =
   "M12,2C8,2 4,2.5 4,6V15.5A3.5,3.5 0 0,0 7.5,19L6,20.5V21H8.23L10.23,19H14L16,21H18V20.5L16.5,19A3.5,3.5 0 0,0 20,15.5V6C20,2.5 16.42,2 12,2M7.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,14A1.5,1.5 0 0,1 9,15.5A1.5,1.5 0 0,1 7.5,17M11,10H6V6H11V10M13,10V6H18V10H13M16.5,17A1.5,1.5 0 0,1 15,15.5A1.5,1.5 0 0,1 16.5,14A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 16.5,17Z";
-const BELL_OUTLINE =
+export const BELL_OUTLINE =
   "M10 21H14C14 22.1 13.1 23 12 23S10 22.1 10 21M21 19V20H3V19L5 17V11C5 7.9 7 5.2 10 4.3V4C10 2.9 10.9 2 12 2S14 2.9 14 4V4.3C17 5.2 19 7.9 19 11V17L21 19M17 11C17 8.2 14.8 6 12 6S7 8.2 7 11V18H17V11Z";
-const BELL =
+export const BELL =
   "M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21";
 
 export interface TrainDialogParams {
@@ -160,9 +160,11 @@ class GtfsCommuteTrainDialog extends LitElement {
       <div class="scrim" @click=${() => this.closeDialog()}></div>
       <div class="dialog" role="dialog" aria-modal="true" aria-label=${departure.headsign}>
         <div class="header">
-          <button class="icon-button" aria-label=${t("close")} @click=${() => this.closeDialog()}>
-            ${icon(CLOSE)}
-          </button>
+          <ha-icon-button
+            .label=${t("close")}
+            .path=${CLOSE}
+            @click=${() => this.closeDialog()}
+          ></ha-icon-button>
           <div class="heading">
             <span class="line" style="background:${background};color:${foreground}"
               >${departure.line || departure.train}</span
@@ -306,23 +308,20 @@ class GtfsCommuteTrainDialog extends LitElement {
             <div class="following-sub">
               ${onBoard
                 ? t("following_until", { station: train.stops[train.alight]?.name ?? "" })
-                : t("following_train")}
+                : t("following_train", { station: train.stops[train.board]?.name ?? "" })}
             </div>
           </div>
         </div>
-        <button class="text-button" ?disabled=${this._busy} @click=${() => this._follow(false)}>
+        <ha-button appearance="plain" ?disabled=${this._busy} @click=${() => this._follow(false)}>
           ${t("stop_following")}
-        </button>
+        </ha-button>
       </div>`;
     }
     return html`<div class="footer">
-      <button
-        class="follow"
-        ?disabled=${!train || cancelled || this._busy}
-        @click=${() => this._follow(true)}
-      >
-        ${icon(BELL_OUTLINE, 20)}${t("follow_train")}
-      </button>
+      <ha-button ?disabled=${!train || cancelled || this._busy} @click=${() => this._follow(true)}>
+        <ha-svg-icon slot="start" .path=${BELL_OUTLINE}></ha-svg-icon>
+        ${t("follow_train")}
+      </ha-button>
     </div>`;
   }
 
@@ -373,22 +372,6 @@ class GtfsCommuteTrainDialog extends LitElement {
       align-items: center;
       gap: 4px;
       padding: 12px 20px 8px 8px;
-    }
-    .icon-button {
-      width: 48px;
-      height: 48px;
-      flex: none;
-      border: none;
-      background: transparent;
-      border-radius: 24px;
-      color: var(--primary-text-color);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-    .icon-button:hover {
-      background: rgba(127, 127, 127, 0.12);
     }
     .heading {
       flex: 1;
@@ -642,25 +625,6 @@ class GtfsCommuteTrainDialog extends LitElement {
       min-height: 48px;
       border-top: 1px solid var(--divider-color);
     }
-    .follow {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      height: 40px;
-      padding: 0 20px 0 14px;
-      border-radius: 20px;
-      border: none;
-      background: var(--primary-color);
-      color: var(--text-primary-color, #fff);
-      font-size: 14px;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    .follow[disabled] {
-      background: var(--disabled-color, rgba(127, 127, 127, 0.2));
-      color: var(--disabled-text-color);
-      cursor: default;
-    }
     .following {
       flex: 1;
       min-width: 0;
@@ -668,7 +632,8 @@ class GtfsCommuteTrainDialog extends LitElement {
       align-items: center;
       gap: 8px;
       padding-left: 14px;
-      color: var(--primary-color);
+      /* On: red, like the card's station follow bell. */
+      color: var(--red-color, var(--error-color));
     }
     .following-title {
       font-size: 14px;
@@ -680,18 +645,6 @@ class GtfsCommuteTrainDialog extends LitElement {
       font-size: 12px;
       line-height: 16px;
       color: var(--secondary-text-color);
-    }
-    .text-button {
-      height: 40px;
-      padding: 0 12px;
-      margin-right: -12px;
-      border-radius: 20px;
-      border: none;
-      background: transparent;
-      color: var(--primary-color);
-      font-size: 14px;
-      font-weight: 500;
-      cursor: pointer;
     }
   `;
 }
