@@ -108,7 +108,8 @@ export function trainItems(
     key: index === board || index === alight,
     passed: travelled(index),
     trainHere: index === position && index < lastIndex,
-    travelledAbove: index > 0 && travelled(index - 1),
+    // The rail is blue down to the train, which sits between two stops.
+    travelledAbove: index > 0 && travelled(index),
     travelledBelow: index < lastIndex && travelled(index),
     first: index === 0,
     last: index === lastIndex,

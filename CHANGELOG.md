@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bell button on (card header and train details): a secondary filled background.
+- Train details: the rail is blue only down to the train, not to the next stop.
 - Live notifications: "+25 min delay" instead of "Delay: +25 min", and "Next: 23:55" with a colon.
 - Train details: the stop where you get off shows the train's arrival there (not its departure), so it matches the live notification; the header delay on board is the arrival delay too.
 - Train details: while following, the bell is an icon button that stops following (no separate Stop button); the bell is not red, neither here nor on the card header.

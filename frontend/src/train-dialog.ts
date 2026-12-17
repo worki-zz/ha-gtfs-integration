@@ -311,6 +311,7 @@ class GtfsCommuteTrainDialog extends LitElement {
       return html`<div class="footer">
         <div class="following">
           <ha-icon-button
+            class="bell-on"
             .label=${t("stop_following")}
             .path=${BELL}
             ?disabled=${this._busy}
@@ -644,6 +645,12 @@ class GtfsCommuteTrainDialog extends LitElement {
       /* The bell button's icon lines up with the footer's padding. */
       margin-left: -12px;
       color: var(--primary-text-color);
+    }
+    /* On: a secondary (neutral) filled button, like the card's header bell. */
+    .bell-on {
+      flex: none;
+      border-radius: 50%;
+      background: var(--ha-color-fill-neutral-normal-resting, var(--secondary-background-color));
     }
     .following-title {
       font-size: 14px;

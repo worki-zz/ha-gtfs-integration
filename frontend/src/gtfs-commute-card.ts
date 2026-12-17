@@ -845,6 +845,12 @@ class GtfsCommuteCard extends LitElement {
       flex: none;
       color: var(--secondary-text-color);
     }
+    /* On: a secondary (neutral) filled button. */
+    .station-follow.on {
+      border-radius: 50%;
+      color: var(--primary-text-color);
+      background: var(--ha-color-fill-neutral-normal-resting, var(--secondary-background-color));
+    }
     .live {
       flex: none;
       width: 48px;
