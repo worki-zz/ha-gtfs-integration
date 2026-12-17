@@ -236,7 +236,7 @@ def _delay_sounds(memory: Memory, delay: int, threshold: int) -> bool:
 
 
 def _delay_part(delay: int) -> Line:
-    return (("Delay: ", None), (f"+{delay} min", DELAY))
+    return ((f"+{delay} min", DELAY), (" delay", None))
 
 
 def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
@@ -290,7 +290,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
 
     title = f"{train.line} to {train.headsign}"
     next_line: Line = (
-        ((f"Next {_hhmm(situation.next_departure)}", None),)
+        ((f"Next: {_hhmm(situation.next_departure)}", None),)
         if situation.next_departure
         else ()
     )
