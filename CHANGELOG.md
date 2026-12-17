@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.5
+
+- Card: trains that left in the last 10 minutes are listed by default (grey).
+- Train details: when the train is already past the stops shown, its icon stands in place of the *more stops* chevron and the rail is blue up to it.
+
 ## 0.8.4
 
 - Train details: *Hide earlier stops* has a downward chevron (it folds the stops above back).

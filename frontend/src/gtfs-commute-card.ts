@@ -34,6 +34,8 @@ const LOOKAHEAD = 1440;
 const LIVE_GRACE = 60 * 1000;
 // Departures fetched back at least this far (minutes).
 const KEEP_DEPARTED_MINUTES = 60;
+// Trains that left this recently are always listed (grey).
+const RECENT_DEPARTED_MINUTES = 10;
 // Earlier trains reach back, and later ones ahead, at most this far (minutes).
 const MAX_PAST = 1440;
 const MAX_AHEAD = 1440;
@@ -418,7 +420,7 @@ class GtfsCommuteCard extends LitElement {
       this._now,
       compact ? 1 : this._config.count + this._extra,
       this._config.hide_within,
-      compact ? 0 : this._pastMinutes(),
+      compact ? 0 : Math.max(this._pastMinutes(), RECENT_DEPARTED_MINUTES),
       compact ? undefined : keep,
     );
     for (const row of selection.upcoming) this._seen.add(row.key);

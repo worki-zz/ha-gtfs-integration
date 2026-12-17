@@ -69,10 +69,12 @@ export function selectRows(
   }
   rows.sort((a, b) => a.time.getTime() - b.time.getTime());
   const departed = rows.filter((row) => row.departed);
-  const past =
-    pastMinutes > 0
-      ? departed.filter((row) => row.leftMinutes <= pastMinutes)
-      : departed.filter((row) => keep.has(row.key)).slice(-1);
+  // Departed trains of the window, and the last train already shown as
+  // still to leave (or the person's own) even when it left earlier.
+  const kept = departed.filter((row) => keep.has(row.key)).slice(-1);
+  const past = departed.filter(
+    (row) => (pastMinutes > 0 && row.leftMinutes <= pastMinutes) || kept.includes(row),
+  );
   const ahead = rows.filter(
     (row) => !row.departed && row.time.getTime() - now >= hideWithin * 60000,
   );
