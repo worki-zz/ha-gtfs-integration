@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.6
 
 - Card: with `follow_location`, when the person is not travelling, the card shows the route whose origin station is the nearest to them (instead of the first route). The Travel sensor has a `nearest` attribute.
 
