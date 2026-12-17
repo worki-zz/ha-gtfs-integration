@@ -50,10 +50,23 @@ function when(value: string | null): Date | null {
 }
 
 /** Time the train leaves a stop (or reaches it, at the last one). */
-export function stopTime(stop: TrainStop, live: boolean): Date | null {
+export function stopTime(stop: TrainStop, live: boolean, arrival = false): Date | null {
+  if (arrival) {
+    return live
+      ? when(stop.expected_arrival ?? stop.expected_departure)
+      : when(stop.scheduled_arrival ?? stop.scheduled_departure);
+  }
   return live
     ? when(stop.expected_departure ?? stop.expected_arrival)
     : when(stop.scheduled_departure ?? stop.scheduled_arrival);
+}
+
+/** Minutes late arriving at a stop (from the expected and scheduled arrival). */
+export function arrivalDelay(stop: TrainStop): number | null {
+  const expected = when(stop.expected_arrival);
+  const scheduled = when(stop.scheduled_arrival);
+  if (!expected || !scheduled) return stop.delay ?? null;
+  return Math.round((expected.getTime() - scheduled.getTime()) / 60000);
 }
 
 /**
@@ -90,7 +103,8 @@ export function trainItems(
     kind: "stop",
     index,
     stop: stops[index],
-    time: stopTime(stops[index], live && !cancelled),
+    // Where the person gets off: when the train arrives there.
+    time: stopTime(stops[index], live && !cancelled, index === alight),
     key: index === board || index === alight,
     passed: travelled(index),
     trainHere: index === position && index < lastIndex,
@@ -168,6 +182,6 @@ export function headerDelay(
   alight: number,
   position: number,
 ): number | null {
-  const stop = position >= board ? stops[alight] : stops[board];
-  return stop?.delay ?? null;
+  if (position >= board) return stops[alight] ? arrivalDelay(stops[alight]) : null;
+  return stops[board]?.delay ?? null;
 }

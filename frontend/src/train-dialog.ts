@@ -5,7 +5,15 @@ import { property, state } from "lit/decorators.js";
 import { defineElement } from "./define";
 import { translator } from "./i18n";
 import { gtfsColor } from "./model";
-import { headerDelay, trainItems, trainPosition, type Expanded, type Item, type StopItem } from "./train";
+import {
+  arrivalDelay,
+  headerDelay,
+  trainItems,
+  trainPosition,
+  type Expanded,
+  type Item,
+  type StopItem,
+} from "./train";
 import type { Departure, HomeAssistant, TrainResponse } from "./types";
 
 export const DIALOG_TAG = "gtfs-commute-train-dialog";
@@ -258,7 +266,7 @@ class GtfsCommuteTrainDialog extends LitElement {
     const cancelled = train.departure.cancelled;
     const live = this._live() && !cancelled;
     const stop = item.stop;
-    const delay = live ? (stop.delay ?? 0) : 0;
+    const delay = live ? ((item.index === train.alight ? arrivalDelay(stop) : stop.delay) ?? 0) : 0;
     const timeClass =
       item.passed || stop.skipped
         ? "passed"
@@ -302,7 +310,12 @@ class GtfsCommuteTrainDialog extends LitElement {
       const onBoard = this._position() >= train.board;
       return html`<div class="footer">
         <div class="following">
-          ${icon(BELL, 20)}
+          <ha-icon-button
+            .label=${t("stop_following")}
+            .path=${BELL}
+            ?disabled=${this._busy}
+            @click=${() => this._follow(false)}
+          ></ha-icon-button>
           <div>
             <div class="following-title">${t("following")}</div>
             <div class="following-sub">
@@ -312,9 +325,6 @@ class GtfsCommuteTrainDialog extends LitElement {
             </div>
           </div>
         </div>
-        <ha-button appearance="plain" ?disabled=${this._busy} @click=${() => this._follow(false)}>
-          ${t("stop_following")}
-        </ha-button>
       </div>`;
     }
     return html`<div class="footer">
@@ -630,10 +640,10 @@ class GtfsCommuteTrainDialog extends LitElement {
       min-width: 0;
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding-left: 14px;
-      /* On: red, like the card's station follow bell. */
-      color: var(--red-color, var(--error-color));
+      gap: 4px;
+      /* The bell button's icon lines up with the footer's padding. */
+      margin-left: -12px;
+      color: var(--primary-text-color);
     }
     .following-title {
       font-size: 14px;

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Train details: the stop where you get off shows the train's arrival there (not its departure), so it matches the live notification; the header delay on board is the arrival delay too.
+- Train details: while following, the bell is an icon button that stops following (no separate Stop button); the bell is not red, neither here nor on the card header.
+- Live notification on the train: the first line is "22:38 at Biatorbágy" (only the time bold on Android), on iOS too.
+
 ## 0.8.7
 
 - Route setup: **Preferred for** (followed people, all by default). For a person left out, the route is never the `nearest` one while they are idle (the card picks the next nearest route instead); at its station or approaching it, it is still picked.
