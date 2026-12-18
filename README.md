@@ -106,7 +106,7 @@ device trackers; nothing else to set up.
 | --- | --- | --- | --- |
 | Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *14:44 at Biatorbágy · +12 min delay* / *Next: 14:47* |
 | At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *14:39 at Biatorbágy · Platform 3 · +7 min delay* / *Next: 14:47* |
-| On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld · +3 min delay* / *Next stop: Budaörs* (Android: progress bar broken at each stop, green / red with live data; needs a Companion app with progress style) |
+| On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld · +3 min delay* / *Next stop: Budaörs* (progress bar, green / red with live data; on Android broken at each stop; needs a recent Companion app) |
 
 Only the expected times are shown, never the scheduled ones (except with
 *No live data*, when the realtime data is older than the normal interval plus
