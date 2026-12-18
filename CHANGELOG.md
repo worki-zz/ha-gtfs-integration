@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Card: while you follow a station (bell) or a train, the card opens that route, even near another station (on board your train's route still wins). The Travel sensor's `following` attribute also names the route's origin and destination.
 - Station follow (the bell): the notification is the same as waiting at the station (platform, its change, sounds), wherever you are.
 - Live notifications while waiting: the platform follows the station on the first line, also on the way ("11:02 at Budapest-Kelenföld (Pl 7)"); at the station a changed platform is amber on Android and a line of its own, "Platform changed: 7" (bold amber on Android), comes before "Next" (not on the way). Sounds unchanged.
 - Live notifications on the train are silent (next stop, delay changes), unless the delay changes by 10 minutes or more.

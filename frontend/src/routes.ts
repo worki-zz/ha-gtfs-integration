@@ -107,11 +107,17 @@ export function findTravel(hass: HomeAssistant, person: string | undefined): Tra
   if (!sensor) return undefined;
   const attributes = sensor.attributes;
   const train = attributes.train as Record<string, unknown> | null | undefined;
-  // Idle: the route whose origin station is the nearest.
+  // A followed route or train wins over the location (except on board);
+  // idle: the route whose origin station is the nearest.
+  const followed = [attributes.following, attributes.following_route]
+    .map((value) => value as Record<string, unknown> | null | undefined)
+    .find((value) => !!value?.origin);
   const route =
-    sensor.state === "idle"
-      ? ((attributes.nearest as Record<string, unknown> | null | undefined) ?? {})
-      : attributes;
+    followed && sensor.state !== "on_train"
+      ? followed
+      : sensor.state === "idle"
+        ? ((attributes.nearest as Record<string, unknown> | null | undefined) ?? {})
+        : attributes;
   return {
     state: sensor.state,
     origin: route.origin as string | undefined,
