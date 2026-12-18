@@ -310,7 +310,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             tag=tag,
             title=title,
             lines=_lines((("No live data", None),), next_line),
-            critical_text=_short(train) if at_station else _hhmm(train.departure),
+            critical_text=_short(train),
             icon=ICON_TRAIN,
             color=WHITE,
             relevance=0.3,
@@ -371,7 +371,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         tag=tag,
         title=title,
         lines=lines,
-        critical_text=(_short(train) if at_station else _hhmm(train.departure)),
+        critical_text=_short(train),
         icon=ICON_CHANGED if just_changed else ICON_TRAIN,
         color=AMBER if just_changed else (status or WHITE),
         relevance=relevance,
@@ -386,7 +386,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
 
 
 def _short(train: TrainView) -> str:
-    """Return the short status at the station: the time and the platform."""
+    """Return the short status before boarding: the time and the platform."""
     time = _hhmm(train.departure)
     return f"{time} │ {train.platform}" if train.platform else time
 

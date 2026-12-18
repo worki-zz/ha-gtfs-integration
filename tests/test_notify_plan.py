@@ -349,6 +349,7 @@ def test_platform_after_the_place_on_the_way() -> None:
     item = _one(plan(_way(train=train), memory))
     assert not item.sound
     assert item.icon != ICON_CHANGED
+    assert item.critical_text == "14:32 │ 7"
     assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nPlatform changed: 7\nNext: 14:47"
     assert payload(item, android=True)["message"] == (
         '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy '

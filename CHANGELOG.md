@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The notification's short status shows the platform on the way to the station too (*21:33 │ 10*), not only at the station.
 - A train counts as departed once its minute is over (it may leave until then), on the card and in the notification. During the missed-train buffer the notification shows it grey and silent: *21:33 at Budapest-Kelenföld (Pl 10) · Departed*.
 
 ## 0.8.14
