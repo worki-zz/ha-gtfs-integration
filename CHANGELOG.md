@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Card: a departed train has no "Departed" note under it; it is shown in grey only.
+
 ## 0.8.9
 
 - Diagnostics: the platform log keeps the feed's stop id of each platform.
