@@ -357,6 +357,10 @@ class LiveNotifier:
                 next_stop=next_stop,
                 progress=int((now - leaves).total_seconds() // 60),
                 progress_max=int((arrives - leaves).total_seconds() // 60),
+                stops=tuple(
+                    int((time - leaves).total_seconds() // 60)
+                    for _name, time in calls[:-1]
+                ),
             ),
         )
 

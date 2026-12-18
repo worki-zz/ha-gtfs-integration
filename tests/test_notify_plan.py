@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta
+import json
 from zoneinfo import ZoneInfo
 
 from custom_components.gtfs_commute.notify_plan import (
@@ -293,3 +294,16 @@ def test_payload_per_os() -> None:
         "message": CLEAR,
         "data": {"tag": "x"},
     }
+
+
+def test_ride_progress_style_on_android() -> None:
+    item = _one(plan(_ride(stops=(0, 6, 13, 26, 30)), Memory()))
+    data = payload(item, android=True)["data"]
+    assert data["progress"] == 8
+    assert data["progress_max"] == 26
+    assert json.loads(data["progress_segments"]) == [{"length": 26, "color": GREEN}]
+    # Only the stops strictly between departure and arrival.
+    assert json.loads(data["progress_points"]) == [{"position": 6}, {"position": 13}]
+    assert data["progress_tracker_icon"] == "mdi:train"
+    assert data["progress_tracker_color"] == GREEN
+    assert "progress_points" not in payload(item, android=False)["data"]
