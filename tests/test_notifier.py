@@ -206,6 +206,7 @@ async def test_on_train(
     ).strftime("%H:%M")
     assert data["data"]["progress"] == 2
     assert "Next stop" in data["message"]
+    assert "Next stop: Budapest-Kelenföld" not in data["message"]
 
 
 async def test_get_train_and_follow_it(
