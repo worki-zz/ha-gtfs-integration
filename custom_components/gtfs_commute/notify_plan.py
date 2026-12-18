@@ -240,9 +240,12 @@ def _reset(memory: Memory) -> None:
 
 
 def _delay_sounds(memory: Memory, delay: int, threshold: int) -> bool:
-    """Return whether a delay change is worth a sound; keep the baseline."""
-    if memory.delay is None or memory.delay == 0:
-        # The first delay is silent.
+    """Return whether a delay change is worth a sound; keep the baseline.
+
+    Only the size of the change counts (up or down, also from or to on
+    time); the first value seen of a train is the silent baseline.
+    """
+    if memory.delay is None:
         memory.delay = delay
         return False
     if abs(delay - memory.delay) >= threshold:
@@ -251,19 +254,8 @@ def _delay_sounds(memory: Memory, delay: int, threshold: int) -> bool:
     return False
 
 
-# On the train only a delay growing by this many minutes sounds.
+# On the train only a delay change of this many minutes sounds.
 RIDE_DELAY_SOUND = 10
-
-
-def _ride_delay_sounds(memory: Memory, delay: int) -> bool:
-    """On the train: silent, unless the delay grew by RIDE_DELAY_SOUND."""
-    if memory.delay is None or delay < memory.delay:
-        memory.delay = delay
-        return False
-    if delay - memory.delay >= RIDE_DELAY_SOUND:
-        memory.delay = delay
-        return True
-    return False
 
 
 def _delay_part(delay: int) -> Line:
@@ -404,8 +396,8 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
         memory.train = ride.key
         memory.delay = None
         if situation.live:
-            _ride_delay_sounds(memory, ride.delay)
-    elif situation.live and _ride_delay_sounds(memory, ride.delay):
+            _delay_sounds(memory, ride.delay, RIDE_DELAY_SOUND)
+    elif situation.live and _delay_sounds(memory, ride.delay, RIDE_DELAY_SOUND):
         sound = True
     late = situation.live and ride.delay >= 1
     first: Line = (
