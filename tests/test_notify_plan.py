@@ -139,7 +139,7 @@ def test_arriving_at_station_shows_platform_with_sound() -> None:
     item = _one(plan(_way(phase=STATION, train=_late(7, platform="3")), memory))
     assert item.sound
     # At the station the short status is the time and the platform.
-    assert item.critical_text == "14:39 · Pl 3"
+    assert item.critical_text == "14:39 │ 3"
     assert _text(item) == "14:39 at Biatorbágy (Pl 3) · +7 min\nNext: 14:47"
     assert item.relevance == 0.8
     # A minute later: the same, silently.
@@ -158,7 +158,7 @@ def test_arriving_without_platform_is_silent() -> None:
     # The platform announced later: silent, added to the short status.
     item = _one(plan(_way(phase=STATION, train=replace(S12, platform="3")), memory))
     assert not item.sound
-    assert item.critical_text == "14:32 · Pl 3"
+    assert item.critical_text == "14:32 │ 3"
     late = _one(plan(_way(phase=STATION, train=_late(7)), Memory(phase=STATION)))
     assert _text(late) == "14:39 at Biatorbágy · +7 min\nNext: 14:47"
 
@@ -169,7 +169,7 @@ def test_platform_change_at_station() -> None:
     changed = replace(S12, platform="5", platform_changed=True)
     item = _one(plan(_way(phase=STATION, train=changed), memory))
     assert item.sound
-    assert item.critical_text == "14:32 · Pl 5"
+    assert item.critical_text == "14:32 │ 5"
     assert item.icon == ICON_CHANGED
     assert item.color == AMBER
     assert item.relevance == 1.0
@@ -179,7 +179,7 @@ def test_platform_change_at_station() -> None:
     # 3 minutes later: the time and the train icon again.
     later = NOW + timedelta(minutes=3, seconds=1)
     item = _one(plan(_way(phase=STATION, train=changed, now=later), memory))
-    assert item.critical_text == "14:32 · Pl 5"
+    assert item.critical_text == "14:32 │ 5"
     assert item.color == GREEN
     assert not item.sound
 
@@ -357,7 +357,7 @@ def test_platform_after_the_place_on_the_way() -> None:
     # Arriving later: the platform as on arrival, the change is not told again.
     item = _one(plan(_way(phase=STATION, train=train), memory))
     assert item.sound
-    assert item.critical_text == "14:32 · Pl 7"
+    assert item.critical_text == "14:32 │ 7"
     assert item.icon != ICON_CHANGED
     # At the station: amber, and a line of its own.
     item = _one(plan(_way(phase=STATION, train=train), Memory(phase=STATION)))

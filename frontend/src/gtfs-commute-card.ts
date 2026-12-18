@@ -32,6 +32,8 @@ const LOOKAHEAD = 1440;
 const KEEP_DEPARTED_MINUTES = 60;
 // Trains that left this recently are always listed (grey).
 const RECENT_DEPARTED_MINUTES = 15;
+// The route's average delay is shown in the header from this many minutes.
+const MIN_AVERAGE_DELAY = 5;
 // Earlier trains reach back, and later ones ahead, at most this far (minutes).
 const MAX_PAST = 1440;
 const MAX_AHEAD = 1440;
@@ -486,7 +488,8 @@ class GtfsCommuteCard extends LitElement {
     const laterShown =
       !!selection.following && selection.following.time.getTime() - this._now <= MAX_AHEAD * 60000;
     const average = attributes.average_delay as number | null | undefined;
-    const averageDelay = typeof average === "number" && average >= 1 ? average : 0;
+    // Only a notable average delay is shown.
+    const averageDelay = typeof average === "number" && average >= MIN_AVERAGE_DELAY ? average : 0;
     const rows = [...selection.past, ...selection.upcoming];
     const items = this._items();
     const color = routeColor(items, this._index);

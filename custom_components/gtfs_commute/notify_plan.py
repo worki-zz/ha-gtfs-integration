@@ -368,7 +368,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
 def _short(train: TrainView) -> str:
     """Return the short status at the station: the time and the platform."""
     time = _hhmm(train.departure)
-    return f"{time} · Pl {train.platform}" if train.platform else time
+    return f"{time} │ {train.platform}" if train.platform else time
 
 
 def _lines(*lines: Line) -> tuple[Line, ...]:

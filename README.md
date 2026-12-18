@@ -105,7 +105,7 @@ device trackers; nothing else to set up.
 | Phase | Title | Short status | Message |
 | --- | --- | --- | --- |
 | Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *14:44 at Biatorbágy (Pl 3) · +12 min* / *Next: 14:47* |
-| At the station | same | departure time and platform, e.g. *14:39 · Pl 5* | *14:39 at Biatorbágy (Pl 5) · +7 min* / *Platform changed: 5* / *Next: 14:47* |
+| At the station | same | departure time and platform, e.g. *14:39 │ 5* | *14:39 at Biatorbágy (Pl 5) · +7 min* / *Platform changed: 5* / *Next: 14:47* |
 | On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld · +3 min* / *Next stop: Budaörs* (progress bar, green / red with live data; on Android broken at each stop; needs a recent Companion app) |
 
 Only the expected times are shown, never the scheduled ones (except with
@@ -167,8 +167,8 @@ refresh_button: true      # top right: start or stop fast refresh
 compact: false            # only the next train
 ```
 
-The header shows the route's average delay (*Average +4 min*) when it is
-at least a minute; the latest trains weigh most. Before the provider assigns a platform, the train's usual
+The header shows the route's average delay (*Average +6 min*) when it is
+at least 5 minutes; the latest trains weigh most. Before the provider assigns a platform, the train's usual
 platform is shown in plain colours (green: from realtime data, amber:
 changed).
 

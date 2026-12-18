@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.14
+
+- At the station the notification's short status is *18:50 │ 10* (the time, a bar and the platform): *18:50 · Pl 10* did not fit the Android status bar chip, which then showed nothing.
+- Card header: the route's average delay is shown only from 5 minutes (was from 1).
+
 ## 0.8.13
 
 - Following a train that leaves more than an hour later no longer stops right away; every part (notifications, Travel sensor, actions) now looks a train up the same way, 12 hours around now.
