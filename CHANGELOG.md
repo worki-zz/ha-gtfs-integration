@@ -1,7 +1,10 @@
 # Changelog
 
-## 0.8.8
+## 0.8.9
 
+- Diagnostics: the platform log keeps the feed's stop id of each platform.
+- A platform from the feed is shown only if the feed's stop belongs to the same station as the timetable's call (a mismatch showed e.g. platform 11 at Biatorbágy). The stored timetable is rebuilt once from the local ZIP (format 3).
+- Bell buttons while following (card header, train details) are HA's own neutral filled `ha-button`, with no custom CSS. In train details it reads "Following"; tap it to stop.
 - A train counts as live (green time) only once it has started, or has a delay, a skipped stop or a cancellation. MÁV lists the day's later trains with zero delays, which made every train look live.
 
 ## 0.8.8
