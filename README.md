@@ -104,9 +104,9 @@ device trackers; nothing else to set up.
 
 | Phase | Title | Short status | Message |
 | --- | --- | --- | --- |
-| Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *+12 min delay* · *Next: 14:47* |
-| At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *Platform 3 · +7 min delay* · *Next: 14:47* |
-| On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld* · *+3 min delay* · *Next stop Budaörs* (Android: progress bar) |
+| Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *14:44 at Biatorbágy · +12 min delay* / *Next: 14:47* |
+| At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *14:39 at Biatorbágy · Platform 3 · +7 min delay* / *Next: 14:47* |
+| On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld · +3 min delay* / *Next stop: Budaörs* (Android: progress bar) |
 
 Only the expected times are shown, never the scheduled ones (except with
 *No live data*, when the realtime data is older than the normal interval plus
@@ -120,11 +120,12 @@ default) after it left. Boarding replaces the item with the train's; it is
 removed on arrival or on leaving the area. A tap opens the feed's
 **Notification opens** dashboard path.
 
-On Android the message starts with the time in bold, because the short
-status only shows in the status bar.
+The first line is the time, where it applies and the status (delay,
+platform) on one line. On Android the time is bold and green on time / red
+late, because the short status only shows in the status bar.
 
 To get them away from the station, tap the bell at the top right of the card
-(the route's next trains, as at the station; red while on) or call
+(the route's next trains, as at the station; filled while on) or call
 `gtfs_commute.follow_route`, or tap **Follow this train** in a
 train's details on the card: until it leaves your origin station you wait
 for that train (as at the station), wherever you are; once it left, it is

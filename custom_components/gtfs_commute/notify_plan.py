@@ -115,9 +115,11 @@ class Notification:
     # in the status bar), before the first line when that is a status line.
     time: str = ""
     status_line: bool = False
-    # Where the time applies (" at Biatorbágy"): then the time and this are a
-    # line of their own on both systems.
+    # Where the time applies (" at Biatorbágy"): the time and this start the
+    # first line on both systems, followed by the status line if there is one.
     time_place: str = ""
+    # Colour of the time on Android (green on time, red late); None: plain.
+    time_color: str | None = None
 
     def content(self) -> tuple[Any, ...]:
         """Return what the person sees, to skip sending the same again."""
@@ -133,6 +135,7 @@ class Notification:
             self.time,
             self.status_line,
             self.time_place,
+            self.time_color,
         )
 
 
@@ -306,6 +309,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             sound=False,
             time=_hhmm(train.departure),
             status_line=True,
+            time_place=f" at {situation.origin}",
         )
     if train.cancelled:
         return Notification(
@@ -359,6 +363,8 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         sound=sound,
         time=_hhmm(train.departure),
         status_line=bool(first),
+        time_place=f" at {situation.origin}",
+        time_color=RED if late else GREEN,
     )
 
 
@@ -388,7 +394,7 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
         if not situation.live
         else ()
     )
-    stop: Line = ((f"Next stop {ride.next_stop}", None),) if ride.next_stop else ()
+    stop: Line = ((f"Next stop: {ride.next_stop}", None),) if ride.next_stop else ()
     color = WHITE if not situation.live else (RED if late else GREEN)
     return Notification(
         tag=tag,
@@ -404,7 +410,9 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
             max(ride.progress_max, 1),
         ),
         time=_hhmm(ride.arrival),
+        status_line=bool(first),
         time_place=f" at {situation.destination}",
+        time_color=None if not situation.live else (RED if late else GREEN),
     )
 
 
@@ -432,10 +440,11 @@ def _html(item: Notification) -> str:
 
     lines = ["".join(part(t, s) for t, s in line) for line in item.lines]
     if item.time:
-        time = f"<b>{html.escape(item.time)}</b>"
-        if item.time_place:
-            lines.insert(0, time + html.escape(item.time_place, quote=False))
-        elif item.status_line and lines:
+        time = html.escape(item.time)
+        if item.time_color:
+            time = f'<font color="{item.time_color}">{time}</font>'
+        time = f"<b>{time}</b>" + html.escape(item.time_place, quote=False)
+        if item.status_line and lines:
             lines[0] = f"{time} · {lines[0]}"
         else:
             lines.insert(0, time)
@@ -478,5 +487,8 @@ def payload(
         message = _text(item.lines)
         if item.time_place:
             place = item.time + item.time_place
-            message = f"{place}\n{message}" if message else place
+            if item.status_line and message:
+                message = f"{place} · {message}"
+            else:
+                message = f"{place}\n{message}" if message else place
     return {"title": item.title, "message": message or item.title, "data": data}
