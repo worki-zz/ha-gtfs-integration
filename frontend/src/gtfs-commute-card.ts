@@ -32,6 +32,8 @@ const LOOKAHEAD = 1440;
 const KEEP_DEPARTED_MINUTES = 60;
 // Trains that left this recently are always listed (grey).
 const RECENT_DEPARTED_MINUTES = 15;
+// After turning off a follow on the card, its travel change is awaited this long.
+const HOLD_AFTER_UNFOLLOW = 30 * 1000;
 // The route's average delay is shown in the header from this many minutes.
 const MIN_AVERAGE_DELAY = 5;
 // Earlier trains reach back, and later ones ahead, at most this far (minutes).
@@ -77,6 +79,9 @@ class GtfsCommuteCard extends LitElement {
 
   private _travel?: Travel;
   private _travelSignature = "";
+  // A follow was turned off on the card until then: the change of the travel
+  // state that this causes does not move the card to another route.
+  private _holdUntil = 0;
 
   /** Trains shown as still to leave since the card was opened. */
   private _seen = new Set<string>();
@@ -145,6 +150,12 @@ class GtfsCommuteCard extends LitElement {
     const signature = travel ? `${travel.state}|${travel.origin}|${travel.destination}` : "";
     if (signature === this._travelSignature) return;
     this._travelSignature = signature;
+    if (Date.now() < this._holdUntil) {
+      // The follow turned off here: stay, as if chosen by hand.
+      this._holdUntil = 0;
+      this._manual = travelIndex(this.hass, items, travel) !== this._index;
+      return;
+    }
     this._manual = false;
     const index = travelIndex(this.hass, items, travel);
     this._show(index >= 0 ? index : 0);
@@ -316,7 +327,10 @@ class GtfsCommuteCard extends LitElement {
     if (!this.hass) return;
     const data: Record<string, unknown> = { entity_id: entity };
     if (person) data.person = person;
-    if (following) data.duration = 0;
+    if (following) {
+      data.duration = 0;
+      this._holdUntil = Date.now() + HOLD_AFTER_UNFOLLOW;
+    }
     void this.hass.callService(DOMAIN, "follow_route", data);
   }
 

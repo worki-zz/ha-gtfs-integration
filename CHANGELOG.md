@@ -4,6 +4,7 @@
 
 - At the station the notification's short status is *18:50 │ 10* (the time, a bar and the platform): *18:50 · Pl 10* did not fit the Android status bar chip, which then showed nothing.
 - Card header: the route's average delay is shown only from 5 minutes (was from 1).
+- Card: turning off the station follow (bell) keeps the card on that route (as if chosen by hand, with the button back to the default view) instead of jumping to the nearest station; moving on still changes it.
 
 ## 0.8.13
 
