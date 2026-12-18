@@ -102,7 +102,7 @@ def test_delay_change_of_threshold_sounds() -> None:
     item = _one(plan(_way(train=_late(7)), memory))
     assert item.sound
     assert item.critical_text == "14:39"
-    assert _text(item) == "14:39 at Biatorbágy · +7 min delay\nNext: 14:47"
+    assert _text(item) == "14:39 at Biatorbágy · +7 min\nNext: 14:47"
     assert item.color == RED
     # +8: below the threshold, updated silently.
     item = _one(plan(_way(train=_late(8)), memory))
@@ -139,7 +139,7 @@ def test_arriving_at_station_shows_platform_with_sound() -> None:
     item = _one(plan(_way(phase=STATION, train=_late(7, platform="3")), memory))
     assert item.sound
     assert item.critical_text == "Pl 3"
-    assert _text(item) == "14:39 at Biatorbágy (Pl 3) · +7 min delay\nNext: 14:47"
+    assert _text(item) == "14:39 at Biatorbágy (Pl 3) · +7 min\nNext: 14:47"
     assert item.relevance == 0.8
     # After a minute the time is back, silently.
     later = NOW + timedelta(minutes=1, seconds=1)
@@ -162,7 +162,7 @@ def test_arriving_without_platform_is_silent() -> None:
     assert not item.sound
     assert item.critical_text == "14:32"
     late = _one(plan(_way(phase=STATION, train=_late(7)), Memory(phase=STATION)))
-    assert _text(late) == "14:39 at Biatorbágy · +7 min delay\nNext: 14:47"
+    assert _text(late) == "14:39 at Biatorbágy · +7 min\nNext: 14:47"
 
 
 def test_platform_change_at_station() -> None:
@@ -262,9 +262,7 @@ def test_ride_delay_change_sounds() -> None:
     assert not _one(plan(_ride(delay=13, next_stop="Budaörs"), memory)).sound
     item = _one(plan(_ride(delay=3, next_stop="Budaörs"), memory))
     assert not item.sound
-    assert (
-        _text(item) == "14:58 at Budapest-Kelenföld · +3 min delay\nNext stop: Budaörs"
-    )
+    assert _text(item) == "14:58 at Budapest-Kelenföld · +3 min\nNext stop: Budaörs"
     assert payload(item, android=True)["message"].startswith(
         '<b><font color="#F44336">14:58</font></b> at Budapest-Kelenföld · '
     )
@@ -283,7 +281,7 @@ def test_payload_per_os() -> None:
     item = _one(plan(_way(train=_late(12)), Memory()))
     ios = payload(item, android=False, url="/lovelace/trains")
     assert ios["title"] == "S12 to Budapest-Déli"
-    assert ios["message"] == "14:44 at Biatorbágy · +12 min delay\nNext: 14:47"
+    assert ios["message"] == "14:44 at Biatorbágy · +12 min\nNext: 14:47"
     assert ios["data"] == {
         "tag": item.tag,
         "live_update": True,
@@ -297,7 +295,7 @@ def test_payload_per_os() -> None:
     android = payload(item, android=True, url="/lovelace/trains")
     assert android["message"] == (
         '<b><font color="#F44336">14:44</font></b> at Biatorbágy · '
-        '<b><font color="#F44336">+12 min</font></b> delay'
+        '<b><font color="#F44336">+12 min</font></b>'
         "<br>Next: 14:47"
     )
     assert android["data"]["color"] == RED
@@ -341,12 +339,23 @@ def test_ride_progress_style_on_android() -> None:
 
 def test_platform_after_the_place_on_the_way() -> None:
     train = replace(S12, platform="7", platform_changed=True)
-    # On the way: the platform plainly, nothing about the change.
-    item = _one(plan(_way(train=train), Memory()))
-    assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nNext: 14:47"
+    # On the way: the change in the text (amber, a line of its own), silently.
+    memory = Memory()
+    plan(_way(train=replace(S12, platform="6")), memory)
+    item = _one(plan(_way(train=train), memory))
+    assert not item.sound
+    assert item.icon != ICON_CHANGED
+    assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nPlatform changed: 7\nNext: 14:47"
     assert payload(item, android=True)["message"] == (
-        '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy (Pl 7)<br>Next: 14:47'
+        '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy '
+        '(<b><font color="#FFC107">Pl 7</font></b>)<br>'
+        '<b><font color="#FFC107">Platform changed: 7</font></b><br>Next: 14:47'
     )
+    # Arriving later: the platform as on arrival, the change is not told again.
+    item = _one(plan(_way(phase=STATION, train=train), memory))
+    assert item.sound
+    assert item.critical_text == "Pl 7"
+    assert item.icon != ICON_CHANGED
     # At the station: amber, and a line of its own.
     item = _one(plan(_way(phase=STATION, train=train), Memory(phase=STATION)))
     assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nPlatform changed: 7\nNext: 14:47"
@@ -363,3 +372,41 @@ def test_waiting_delay_drop_sounds() -> None:
     plan(_way(train=_late(8)), memory)
     item = _one(plan(_way(train=_late(3)), memory))
     assert item.sound
+
+
+def test_train_without_live_data_is_not_green() -> None:
+    # The feed is fresh, but says nothing about this train yet (not started,
+    # no delay): no "on time" colours, no "No live data" either.
+    train = replace(S12, live=False)
+    item = _one(plan(_way(train=train), Memory()))
+    assert item.color == WHITE
+    assert item.time_color is None
+    assert _text(item) == "14:32 at Biatorbágy\nNext: 14:47"
+    ride = _one(plan(_ride(live=False), Memory()))
+    assert ride.color == WHITE
+    assert ride.time_color is None
+
+
+def test_usual_platform_then_a_change_warns() -> None:
+    # The usual platform is shown before the feed gives one ...
+    memory = Memory()
+    item = _one(plan(_way(phase=STATION, train=replace(S12, platform="7")), memory))
+    assert _text(item).startswith("14:32 at Biatorbágy (Pl 7)")
+    # ... and a different one from the feed is a change: told once.
+    changed = replace(S12, platform="6", platform_changed=True)
+    item = _one(plan(_way(phase=STATION, train=changed), memory))
+    assert item.sound
+    assert item.icon == ICON_CHANGED
+    later = NOW + timedelta(seconds=30)
+    items = plan(_way(phase=STATION, train=changed, now=later), memory)
+    assert not any(isinstance(i, Notification) and i.sound for i in items)
+
+
+def test_changed_platform_known_on_a_new_train_is_not_a_change_event() -> None:
+    memory = Memory(phase=STATION)
+    changed = replace(S12, platform="6", platform_changed=True)
+    plan(_way(phase=STATION, train=replace(S12, key="trip0|20261216")), memory)
+    item = _one(plan(_way(phase=STATION, train=changed), memory))
+    assert not item.sound
+    assert item.icon != ICON_CHANGED
+    assert "Platform changed: 6" in _text(item)

@@ -88,6 +88,10 @@ export interface Travel {
   /** trip_id|service_date of the train the person is on. */
   trainKey?: string;
   arrival?: string;
+  /** trip_id|service_date of the train the person follows, if any. */
+  followedTrain?: string;
+  /** origin|destination of the route followed without a train (station follow). */
+  followedRoute?: string;
 }
 
 function isTravelSensor(stateObj: HassEntity | undefined, person: string): stateObj is HassEntity {
@@ -99,24 +103,42 @@ function isTravelSensor(stateObj: HassEntity | undefined, person: string): state
   );
 }
 
-/** The person's travel state (a busy feed wins over an idle one). */
+type Attribute = Record<string, unknown> | null | undefined;
+
+/**
+ * The person's travel state (a busy feed wins over an idle one), and what
+ * they follow (on any feed). Everything the card needs from the Travel
+ * sensors, read in one place.
+ */
 export function findTravel(hass: HomeAssistant, person: string | undefined): Travel | undefined {
   if (!person) return undefined;
   const sensors = Object.values(hass.states).filter((stateObj) => isTravelSensor(stateObj, person));
   const sensor = sensors.find((stateObj) => stateObj?.state !== "idle") ?? sensors[0];
   if (!sensor) return undefined;
   const attributes = sensor.attributes;
-  const train = attributes.train as Record<string, unknown> | null | undefined;
+  const train = attributes.train as Attribute;
+  let followedTrain: string | undefined;
+  let followedRoute: string | undefined;
+  for (const stateObj of sensors) {
+    const following = stateObj.attributes.following as Attribute;
+    const route = stateObj.attributes.following_route as Attribute;
+    if (!followedTrain && following?.trip_id) {
+      followedTrain = `${String(following.trip_id)}|${String(following.service_date ?? "")}`;
+    }
+    if (!followedRoute && route?.origin) {
+      followedRoute = `${String(route.origin)}|${String(route.destination ?? "")}`;
+    }
+  }
   // A followed route or train wins over the location (except on board);
   // idle: the route whose origin station is the nearest.
   const followed = [attributes.following, attributes.following_route]
-    .map((value) => value as Record<string, unknown> | null | undefined)
+    .map((value) => value as Attribute)
     .find((value) => !!value?.origin);
   const route =
     followed && sensor.state !== "on_train"
       ? followed
       : sensor.state === "idle"
-        ? ((attributes.nearest as Record<string, unknown> | null | undefined) ?? {})
+        ? ((attributes.nearest as Attribute) ?? {})
         : attributes;
   return {
     state: sensor.state,
@@ -124,29 +146,9 @@ export function findTravel(hass: HomeAssistant, person: string | undefined): Tra
     destination: route.destination as string | undefined,
     trainKey: train?.trip_id ? `${String(train.trip_id)}|${String(train.service_date ?? "")}` : undefined,
     arrival: train?.expected_arrival as string | undefined,
+    followedTrain,
+    followedRoute,
   };
-}
-
-/** trip_id|service_date of the train the person follows, if any. */
-export function findFollowed(hass: HomeAssistant, person: string | undefined): string | undefined {
-  if (!person) return undefined;
-  for (const stateObj of Object.values(hass.states)) {
-    if (!isTravelSensor(stateObj, person)) continue;
-    const following = stateObj.attributes.following as Record<string, unknown> | null | undefined;
-    if (following?.trip_id) return `${String(following.trip_id)}|${String(following.service_date ?? "")}`;
-  }
-  return undefined;
-}
-
-/** origin|destination of the route the person follows without a train, if any. */
-export function findFollowedRoute(hass: HomeAssistant, person: string | undefined): string | undefined {
-  if (!person) return undefined;
-  for (const stateObj of Object.values(hass.states)) {
-    if (!isTravelSensor(stateObj, person)) continue;
-    const route = stateObj.attributes.following_route as Record<string, unknown> | null | undefined;
-    if (route?.origin) return `${String(route.origin)}|${String(route.destination ?? "")}`;
-  }
-  return undefined;
 }
 
 /** The route of the travel state among the card's routes, if any. */

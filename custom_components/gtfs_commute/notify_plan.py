@@ -48,7 +48,6 @@ CLEAR = "clear_notification"
 
 # Text styles of message parts (rendered in colour on Android).
 DELAY = "delay"
-PLATFORM = "platform"
 CHANGED = "changed"
 CANCELLED = "cancelled"
 
@@ -68,6 +67,7 @@ class TrainView:
     platform: str | None
     platform_changed: bool
     cancelled: bool
+    live: bool = True  # the feed says something about this train
 
 
 @dataclass(slots=True, frozen=True)
@@ -84,6 +84,7 @@ class RideView:
     # Minutes from the departure to each stop in between (Android 16 shows a
     # point per stop on the progress bar).
     stops: tuple[int, ...] = ()
+    live: bool = True  # the feed says something about this train
 
 
 @dataclass(slots=True, frozen=True)
@@ -95,7 +96,7 @@ class Situation:
     phase: str  # WAY, STATION or TRAIN
     origin: str
     destination: str
-    live: bool  # realtime data is fresh
+    live: bool  # the realtime feed is fresh
     now: datetime
     train: TrainView | None = None
     next_departure: datetime | None = None  # local, the train after ``train``
@@ -168,7 +169,8 @@ class Memory:
     train: str | None = None
     content: tuple[Any, ...] | None = None
     delay: int | None = None  # minutes, the last delay that sounded
-    platform: str | None = None
+    # The changed platform already told (so it is told once).
+    announced: str | None = None
     cancelled: bool = False
     short: str | None = None  # "Pl N" instead of the time ...
     short_until: datetime | None = None  # ... until then
@@ -232,7 +234,7 @@ def _reset(memory: Memory) -> None:
     memory.train = None
     memory.content = None
     memory.delay = None
-    memory.platform = None
+    memory.announced = None
     memory.cancelled = False
     memory.short = None
     memory.short_until = None
@@ -259,7 +261,7 @@ RIDE_DELAY_SOUND = 10
 
 
 def _delay_part(delay: int) -> Line:
-    return ((f"+{delay} min", DELAY), (" delay", None))
+    return ((f"+{delay} min", DELAY),)
 
 
 def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
@@ -270,45 +272,38 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
     at_station = situation.phase == STATION
     sound = False
 
+    # A changed platform (since first given, or not the usual one).
+    changed = train.platform if train.platform and train.platform_changed else None
     if memory.train != train.key:
         # Another train of the same line: quietly follow it.
+        _reset(memory)
         memory.train = train.key
-        memory.delay = None
-        memory.platform = train.platform if situation.live else None
         memory.cancelled = train.cancelled
-        memory.short = None
-        memory.short_until = None
-        memory.changed_until = None
-        if situation.live:
+        memory.announced = changed
+        if train.live:
             _delay_sounds(memory, train.delay, situation.delay_threshold)
-        if at_station and memory.phase != STATION and train.platform:
-            memory.short = f"Pl {train.platform}"
-            memory.short_until = now + ARRIVAL_PLATFORM
-            sound = True
-    elif situation.live:
-        if at_station and memory.phase != STATION and train.platform:
-            # Arrived at the station with the platform known.
-            memory.short = f"Pl {train.platform}"
-            memory.short_until = now + ARRIVAL_PLATFORM
-            sound = True
-        if (
-            train.platform
-            and memory.platform
-            and train.platform != memory.platform
-            and at_station
-        ):
-            memory.short = f"Pl {train.platform}"
-            memory.short_until = now + CHANGED_PLATFORM
-            memory.changed_until = now + CHANGED_PLATFORM
-            sound = True
-        if train.platform:
-            memory.platform = train.platform
+    else:
         if train.cancelled and not memory.cancelled and at_station:
             sound = True
         memory.cancelled = train.cancelled
-        if not train.cancelled and _delay_sounds(
-            memory, train.delay, situation.delay_threshold
+        if (
+            train.live
+            and not train.cancelled
+            and _delay_sounds(memory, train.delay, situation.delay_threshold)
         ):
+            sound = True
+    if at_station and memory.phase != STATION and train.platform:
+        # Arrived at the station (or started following): the platform.
+        memory.short = f"Pl {train.platform}"
+        memory.short_until = now + ARRIVAL_PLATFORM
+        sound = True
+    if changed and changed != memory.announced:
+        memory.announced = changed
+        if at_station:
+            # At the station a change sounds; on the way only the text tells.
+            memory.short = f"Pl {changed}"
+            memory.short_until = now + CHANGED_PLATFORM
+            memory.changed_until = now + CHANGED_PLATFORM
             sound = True
 
     title = f"{train.line} to {train.headsign}"
@@ -330,6 +325,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             time=_hhmm(train.departure),
             status_line=True,
             time_place=f" at {situation.origin}",
+            platform=train.platform,
         )
     if train.cancelled:
         return Notification(
@@ -349,10 +345,10 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             sound=sound,
         )
 
-    late = train.delay >= 1
+    late = train.live and train.delay >= 1
     delay = _delay_part(train.delay) if late else ()
     # The platform itself is on the first line after the place ("(Pl 7)").
-    changed_platform = bool(at_station and train.platform and train.platform_changed)
+    changed_platform = changed is not None
     first: Line = delay
     # A changed platform also gets a line of its own, before "Next".
     changed_line: Line = (
@@ -360,9 +356,11 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
     )
     lines = _lines(first, changed_line, next_line)
 
-    changed = memory.changed_until is not None and now < memory.changed_until
+    just_changed = memory.changed_until is not None and now < memory.changed_until
     showing_short = memory.short_until is not None and now < memory.short_until
-    relevance = (1.0 if changed else 0.8) if at_station else (0.7 if late else 0.5)
+    relevance = (1.0 if just_changed else 0.8) if at_station else (0.7 if late else 0.5)
+    # Green / red only with live data about the train.
+    status = (RED if late else GREEN) if train.live else None
     return Notification(
         tag=tag,
         title=title,
@@ -370,14 +368,14 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         critical_text=(
             memory.short if showing_short and memory.short else _hhmm(train.departure)
         ),
-        icon=ICON_CHANGED if changed else ICON_TRAIN,
-        color=AMBER if changed else (RED if late else GREEN),
+        icon=ICON_CHANGED if just_changed else ICON_TRAIN,
+        color=AMBER if just_changed else (status or WHITE),
         relevance=relevance,
         sound=sound,
         time=_hhmm(train.departure),
         status_line=bool(first),
         time_place=f" at {situation.origin}",
-        time_color=RED if late else GREEN,
+        time_color=status,
         platform=train.platform,
         platform_changed=changed_platform,
     )
@@ -392,14 +390,15 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
     ride = situation.ride
     assert ride is not None
     sound = False
+    live = situation.live and ride.live
     if memory.train != ride.key:
         memory.train = ride.key
         memory.delay = None
-        if situation.live:
+        if live:
             _delay_sounds(memory, ride.delay, RIDE_DELAY_SOUND)
-    elif situation.live and _delay_sounds(memory, ride.delay, RIDE_DELAY_SOUND):
+    elif live and _delay_sounds(memory, ride.delay, RIDE_DELAY_SOUND):
         sound = True
-    late = situation.live and ride.delay >= 1
+    late = live and ride.delay >= 1
     first: Line = (
         _delay_part(ride.delay)
         if late
@@ -408,7 +407,8 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
         else ()
     )
     stop: Line = ((f"Next stop: {ride.next_stop}", None),) if ride.next_stop else ()
-    color = WHITE if not situation.live else (RED if late else GREEN)
+    status = (RED if late else GREEN) if live else None
+    color = status or WHITE
     return Notification(
         tag=tag,
         title=f"{ride.line} to {situation.destination}",
@@ -428,7 +428,7 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
             sorted({minute for minute in ride.stops if 0 < minute < ride.progress_max})
         ),
         time_place=f" at {situation.destination}",
-        time_color=None if not situation.live else (RED if late else GREEN),
+        time_color=status,
     )
 
 
@@ -443,7 +443,6 @@ _HTML_STYLE = {
     DELAY: '<b><font color="{red}">{text}</font></b>',
     CANCELLED: '<b><font color="{red}">{text}</font></b>',
     CHANGED: '<b><font color="{amber}">{text}</font></b>',
-    PLATFORM: "<b>{text}</b>",
 }
 
 

@@ -36,9 +36,7 @@ from .const import (
 from .coordinator import GtfsCommuteCoordinator
 from .departures import Departure
 
-# A followed train is looked for this far around now ...
-TRAIN_WINDOW = timedelta(hours=12)
-# ... and followed until this long after its expected arrival.
+# A followed train is followed until this long after its expected arrival.
 FOLLOW_TRAIN_GRACE = timedelta(minutes=10)
 
 FAST_REFRESH_SCHEMA = vol.Schema(
@@ -165,16 +163,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         coordinator: GtfsCommuteCoordinator, subentry_id: str, key: str
     ) -> Departure:
         """Return a departure of a route by its trip|date key."""
-        departure = next(
-            (
-                d
-                for d in coordinator.departures_window(
-                    subentry_id, TRAIN_WINDOW, TRAIN_WINDOW
-                )
-                if f"{d.trip_id}|{d.service_date}" == key
-            ),
-            None,
-        )
+        departure = coordinator.find_departure(subentry_id, key)
         if departure is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="train_not_found"
@@ -200,7 +189,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
             until = now + timedelta(minutes=DEFAULT_FOLLOW_DURATION)
         if coordinator.notifier is not None:
             coordinator.notifier.async_follow(person, subentry_id, until, train)
-        if until is not None and until > now:
+        # A followed train keeps fast refresh on from its departure (notifier).
+        if train is None and until is not None and until > now:
             await coordinator.async_start_fast(until - now, extend=True)
 
     async def get_train(call: ServiceCall) -> ServiceResponse:
@@ -231,7 +221,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         )
         following: str | None = None
         if follow is not None and follow[0] == subentry_id:
-            following = "train" if follow[1] == key else "route"
+            following = "train" if follow[1] == key else None
         return {
             "departure": departure.as_attribute(),
             "board": board,

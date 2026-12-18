@@ -104,16 +104,20 @@ device trackers; nothing else to set up.
 
 | Phase | Title | Short status | Message |
 | --- | --- | --- | --- |
-| Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *14:44 at Biatorbágy (Pl 3) · +12 min delay* / *Next: 14:47* |
-| At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *14:39 at Biatorbágy (Pl 5) · +7 min delay* / *Platform changed: 5* / *Next: 14:47* |
-| On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld · +3 min delay* / *Next stop: Budaörs* (progress bar, green / red with live data; on Android broken at each stop; needs a recent Companion app) |
+| Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *14:44 at Biatorbágy (Pl 3) · +12 min* / *Next: 14:47* |
+| At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *14:39 at Biatorbágy (Pl 5) · +7 min* / *Platform changed: 5* / *Next: 14:47* |
+| On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld · +3 min* / *Next stop: Budaörs* (progress bar, green / red with live data; on Android broken at each stop; needs a recent Companion app) |
 
 Only the expected times are shown, never the scheduled ones (except with
 *No live data*, when the realtime data is older than the normal interval plus
-a minute). The icon is green on time, red late, amber after a platform change.
+a minute). The icon is green on time, red late, amber after a platform change;
+a train the feed says nothing about yet (not started, no delay) is shown
+without colours. Without a platform from the feed the train's usual platform
+is shown; a different one from the feed counts as a change. A changed
+platform is marked in the text on the way too, silently.
 A sound plays when the delay changes by at least the route's **Delay change
 that sounds** (2 minutes by default, 10 minutes on the train; up or down, also back to on time; the first value seen is silent), on a
-platform change, a cancellation at the station, and on arriving at the
+platform change at the station, a cancellation at the station, and on arriving at the
 station once the platform is known. The next train of the same line updates
 the item in place; a train is given up **Missed train after** minutes (2 by
 default) after it left. Boarding replaces the item with the train's; it is

@@ -27,22 +27,16 @@ from .notify_plan import (
     payload,
     plan,
 )
-from .travel import APPROACHING, AT_STATION, ON_TRAIN
+from .travel import APPROACHING, AT_STATION, ON_TRAIN, Train
 
 if TYPE_CHECKING:
     from .coordinator import GtfsCommuteCoordinator, RouteConfig
 
 _LOGGER = logging.getLogger(__name__)
 
-# Realtime data older than the normal interval plus this is not live (as on
-# the card).
-LIVE_GRACE = timedelta(minutes=1)
 # Trains looked at before boarding.
 WAIT_BEFORE = timedelta(hours=1)
 WAIT_AFTER = timedelta(hours=6)
-# The train a person is on is looked for this far back and ahead.
-RIDE_BEFORE = timedelta(hours=6)
-RIDE_AFTER = timedelta(hours=1)
 # The ride's notification ends this long after the train's expected arrival.
 ARRIVED_AFTER = timedelta(minutes=2)
 # After getting off, no waiting notification at that station for this long
@@ -98,8 +92,14 @@ def _line(departure: Departure) -> str:
     return f"{line} {number.group()}" if number else line
 
 
-def _key(departure: Departure) -> str:
-    return f"{departure.trip_id}|{departure.service_date}"
+@dataclass(slots=True, frozen=True)
+class Target:
+    """What a person's notification is about."""
+
+    route: str  # subentry id
+    train: str | None  # trip_id|service_date
+    phase: str | None  # WAY, STATION or TRAIN; None: a followed train (by time)
+    manual: bool = False  # followed by hand (bell, Follow this train, action)
 
 
 class LiveNotifier:
@@ -118,8 +118,7 @@ class LiveNotifier:
         self.persons = persons
         self.path = path or None
         self.memory: dict[str, Memory] = {}
-        # person -> (route, until, train key or None): followed without being
-        # near the station; with a train, that train first, then the route.
+        # person -> (route, until, train key or None): followed by hand.
         self.follows: dict[str, tuple[str, datetime, str | None]] = {}
         # Followed people who boarded: their ride is shown to the end.
         self.riding: set[str] = set()
@@ -154,12 +153,13 @@ class LiveNotifier:
         Stopping also turns off the automatic (location based) follow of the
         moment, until the person's situation changes.
         """
-        if until is None or until <= dt_util.utcnow():
+        now = dt_util.utcnow()
+        if until is None or until <= now:
             self.follows.pop(person, None)
             self.riding.discard(person)
-            auto = self.automatic(person, dt_util.utcnow())
+            auto = self.automatic(person, now)
             if auto is not None:
-                self.muted[person] = auto
+                self.muted[person] = (auto.route, auto.train)
         else:
             self.muted.pop(person, None)
             self.follows[person] = (route, until, train)
@@ -169,47 +169,80 @@ class LiveNotifier:
     def following(self, person: str) -> tuple[str, str | None] | None:
         """Return the route and train a person follows, if any.
 
-        A follow started by hand wins; otherwise the automatic one (waiting at
-        or approaching the station, or on board), unless turned off.
+        The same decision as the notification's (``target``).
         """
-        follow = self.follows.get(person)
-        if follow:
-            return (follow[0], follow[2])
-        auto = self.automatic(person, dt_util.utcnow())
-        return None if auto is None or self.muted.get(person) == auto else auto
+        target = self.target(person, dt_util.utcnow())
+        return (target.route, target.train) if target is not None else None
 
-    def automatic(self, person: str, now: datetime) -> tuple[str, str | None] | None:
-        """Return the location based follow (route, train key), muted or not."""
+    def _boarded(self, person: str) -> Train | None:
+        """Return the train the person is on (by location), if any."""
         tracker = self.coordinator.tracker
         travel = tracker.states.get(person) if tracker is not None else None
-        if travel is None:
+        if travel is None or travel.state != ON_TRAIN:
             return None
-        if travel.state == ON_TRAIN and travel.train:
-            if person in self.persons or person in self.riding:
-                return (travel.train.route, travel.train.key)
+        return travel.train
+
+    def _boarded_followed(self, person: str) -> Train | None:
+        """Return the train the person boarded if that ends their follow.
+
+        Boarding the followed train, or any train of the followed route,
+        ends the follow (the ride is shown). Another train does not: the
+        follow by hand is stronger.
+        """
+        follow = self.follows.get(person)
+        train = self._boarded(person)
+        if follow is None or train is None:
             return None
-        if (
-            person in self.persons
-            and travel.state in (APPROACHING, AT_STATION)
-            and travel.route
-        ):
-            route = self._route(travel.route)
-            quiet = self.arrived.get(person)
-            if route is None or (
-                quiet is not None and now < quiet[1] and route.origin == quiet[0]
-            ):
-                # Just got off here: not the way back right away.
-                return None
-            return (travel.route, None)
+        route, _until, key = follow
+        if (key is None and train.route == route) or key == train.key:
+            return train
         return None
 
-    def is_live(self, now: datetime) -> bool:
-        """Return whether the realtime data is fresh."""
-        last = self.coordinator.health.rt_last_success
-        return (
-            last is not None
-            and now - last <= self.coordinator.normal_interval + LIVE_GRACE
+    def automatic(self, person: str, now: datetime) -> Target | None:
+        """Return the location based follow, muted or not."""
+        train = self._boarded(person)
+        if train is not None:
+            if person in self.persons or person in self.riding:
+                return Target(train.route, train.key, TRAIN)
+            return None
+        tracker = self.coordinator.tracker
+        travel = tracker.states.get(person) if tracker is not None else None
+        if (
+            person not in self.persons
+            or travel is None
+            or travel.state not in (APPROACHING, AT_STATION)
+            or not travel.route
+        ):
+            return None
+        route = self._route(travel.route)
+        quiet = self.arrived.get(person)
+        if route is None or (
+            quiet is not None and now < quiet[1] and route.origin == quiet[0]
+        ):
+            # Just got off here: not the way back right away.
+            return None
+        return Target(
+            travel.route, None, STATION if travel.state == AT_STATION else WAY
         )
+
+    def target(self, person: str, now: datetime) -> Target | None:
+        """Return what the person's notification is about, if anything.
+
+        A follow by hand wins; boarding what it follows ends it (the ride is
+        shown). Otherwise the automatic follow, unless turned off by hand.
+        """
+        boarded = self._boarded_followed(person)
+        if boarded is not None:
+            return Target(boarded.route, boarded.key, TRAIN)
+        follow = self.follows.get(person)
+        if follow is not None:
+            route, _until, key = follow
+            # A followed train: waited for until it leaves, then its ride.
+            return Target(route, key, None if key else STATION, manual=True)
+        auto = self.automatic(person, now)
+        if auto is None or self.muted.get(person) == (auto.route, auto.train):
+            return None
+        return auto
 
     @callback
     def async_update(self) -> None:
@@ -238,99 +271,73 @@ class LiveNotifier:
             (r for r in self.coordinator.routes if r.subentry_id == route_id), None
         )
 
+    def _end_follow(self, person: str) -> None:
+        del self.follows[person]
+        # The Travel sensors drop the followed train (not re-entrant).
+        self.hass.loop.call_soon(self.coordinator.async_update_listeners)
+
     def situation(self, person: str, now: datetime, memory: Memory) -> Situation | None:
         """Return what a person is doing, if it needs a notification."""
-        tracker = self.coordinator.tracker
-        travel = tracker.states.get(person) if tracker is not None else None
-        live = self.is_live(now)
-        notifying = person in self.persons
         muted = self.muted.get(person)
-        if muted is not None and muted != self.automatic(person, now):
+        auto = self.automatic(person, now)
+        if muted is not None and (auto is None or muted != (auto.route, auto.train)):
             # The situation turned off by hand is over.
             del self.muted[person]
-            muted = None
-        if travel is not None and travel.state == ON_TRAIN and travel.train:
-            if person in self.follows:
-                # A followed route ends when boarding; the ride is still shown.
-                del self.follows[person]
-                self.riding.add(person)
-            route = self._route(travel.train.route)
-            if route is None or not (notifying or person in self.riding):
-                return None
-            ride = self._ride(person, route, travel.train.key, now, live)
-            # Turned off by hand: nothing shown (the arrival still counts).
-            return None if muted == (travel.train.route, travel.train.key) else ride
-        self.riding.discard(person)
-        follow = self.follows.get(person)
-        if follow is not None and follow[2]:
-            # Following one train: waited for (as at the station) until it
-            # leaves the person's origin, then shown as if on board, wherever
-            # the person is.
-            route = self._route(follow[0])
-            if route is None:
-                return None
-            if self._before_departure(route, follow[2], now, live):
-                return self._waiting(person, route, STATION, now, live, memory)
-            ride = self._ride(person, route, follow[2], now, live)
-            if ride is None:
-                # The followed train arrived: following ends.
-                del self.follows[person]
-                # The Travel sensors drop the followed train (not re-entrant).
-                self.hass.loop.call_soon(self.coordinator.async_update_listeners)
-            return ride
-        if (
-            notifying
-            and travel is not None
-            and travel.state in (APPROACHING, AT_STATION)
-            and travel.route
-            and muted != (travel.route, None)
-        ):
-            route = self._route(travel.route)
-            phase = STATION if travel.state == AT_STATION else WAY
-            quiet = self.arrived.get(person)
-            if (
-                route is not None
-                and quiet is not None
-                and now < quiet[1]
-                and route.origin == quiet[0]
-            ):
-                # Just got off here: not the way back right away.
-                return None
-        elif person in self.follows:
-            # Followed with the bell: as if waiting at the station.
-            route = self._route(self.follows[person][0])
-            phase = STATION
-        else:
+        if self._boarded_followed(person) is not None:
+            # Boarded what was followed: the follow ends, the ride is shown.
+            del self.follows[person]
+            self.riding.add(person)
+        if self._boarded(person) is None:
+            self.riding.discard(person)
+        target = self.target(person, now)
+        boarded = self._boarded(person)
+        if target is None and boarded is not None:
+            # Turned off by hand: nothing shown, but the arrival still counts.
+            route = self._route(boarded.route)
+            if route is not None:
+                self._ride(person, route, boarded.key, now)
+        if target is None:
             return None
+        route = self._route(target.route)
         if route is None:
             return None
-        return self._waiting(person, route, phase, now, live, memory)
+        if target.phase == TRAIN:
+            assert target.train is not None
+            return self._ride(person, route, target.train, now)
+        if target.phase is not None:
+            return self._waiting(person, route, target.phase, now, memory)
 
-    def _before_departure(
-        self, route: RouteConfig, key: str, now: datetime, live: bool
-    ) -> bool:
-        """Return whether a train has not left the route's origin yet."""
-        departure = next(
-            (
-                d
-                for d in self.coordinator.departures_window(
-                    route.subentry_id, RIDE_BEFORE, RIDE_AFTER
-                )
-                if _key(d) == key
-            ),
-            None,
+        # Following one train: waited for (as at the station) until it leaves
+        # the person's origin, then shown as if on board, wherever the person
+        # is. A cancelled one is shown as cancelled until it would have left.
+        assert target.train is not None
+        departure = self.coordinator.find_departure(route.subentry_id, target.train)
+        if departure is not None:
+            live = self.coordinator.departure_live(departure, now)
+            leaves = departure.leaves(live)
+            if leaves > now:
+                return self._waiting(person, route, STATION, now, memory, target.train)
+            if live and departure.cancelled:
+                if leaves + timedelta(minutes=route.missed_buffer) > now:
+                    return self._waiting(
+                        person, route, STATION, now, memory, target.train
+                    )
+                departure = None
+        ride = (
+            self._ride(person, route, target.train, now)
+            if departure is not None
+            else None
         )
-        if departure is None:
-            return False
-        leaves = (
-            departure.expected_departure
-            if live and not departure.cancelled
-            else departure.scheduled_departure
-        )
-        return leaves > now
+        if ride is None:
+            # The followed train arrived, or is gone: following ends.
+            self._end_follow(person)
+            return None
+        # Fast refresh while the followed train runs (not before it leaves).
+        self.coordinator.async_hold_fast()
+        return ride
 
     def _base(
-        self, person: str, route: RouteConfig, phase: str, now: datetime, live: bool
+        self, person: str, route: RouteConfig, phase: str, now: datetime
     ) -> Situation:
         return Situation(
             person=person.split(".", 1)[-1],
@@ -338,7 +345,7 @@ class LiveNotifier:
             phase=phase,
             origin=route.origin,
             destination=route.destination,
-            live=live,
+            live=self.coordinator.is_live(now),
             now=now,
             delay_threshold=route.delay_threshold,
         )
@@ -349,73 +356,75 @@ class LiveNotifier:
         route: RouteConfig,
         phase: str,
         now: datetime,
-        live: bool,
         memory: Memory,
+        followed: str | None = None,
     ) -> Situation | None:
-        departures = self.coordinator.departures_window(
+        """Before boarding: the next train (or the followed one)."""
+        coordinator = self.coordinator
+        departures = coordinator.departures_window(
             route.subentry_id, WAIT_BEFORE, WAIT_AFTER
         )
         buffer = timedelta(minutes=route.missed_buffer)
+        feed_live = coordinator.is_live(now)
 
-        def leaves(departure: Departure) -> datetime:
-            if departure.cancelled or not live:
-                return departure.scheduled_departure
-            return departure.expected_departure
+        def live(departure: Departure) -> bool:
+            return feed_live and departure.realtime
 
         def waiting_for(departure: Departure) -> bool:
-            if leaves(departure) + buffer < now:
+            if departure.leaves(live(departure)) + buffer < now:
                 return False  # left, or missed
-            if departure.cancelled and live:
-                # Only the train already shown, and only at the station.
-                return phase == STATION and _key(departure) == memory.train
+            if departure.cancelled and live(departure):
+                # Only the followed train, or the one already shown at the
+                # station.
+                return departure.key == followed or (
+                    phase == STATION and departure.key == memory.train
+                )
             return True
 
         trains = sorted(
             (d for d in departures if waiting_for(d)),
-            key=lambda d: (leaves(d), d.scheduled_departure),
+            key=lambda d: (d.leaves(live(d)), d.scheduled_departure),
         )
         if not trains:
             return None
-        train = trains[0]
-        follow = self.follows.get(person)
-        if follow is not None and follow[0] == route.subentry_id and follow[2]:
-            # Following one train: that one while it can still be caught.
-            train = next((d for d in trains if _key(d) == follow[2]), train)
+        train = next((d for d in trains if d.key == followed), trains[0])
         later = trains[trains.index(train) + 1 :]
-        following = next((d for d in later if not (live and d.cancelled)), None)
+        following = next((d for d in later if not (live(d) and d.cancelled)), None)
+        train_live = live(train)
         return replace(
-            self._base(person, route, phase, now, live),
+            self._base(person, route, phase, now),
             train=TrainView(
-                key=_key(train),
+                key=train.key,
                 line=_line(train),
                 headsign=train.headsign,
-                departure=dt_util.as_local(leaves(train)),
-                delay=_minutes(train.delay) if live else 0,
-                platform=train.platform if live else None,
-                platform_changed=train.platform_changed if live else False,
-                cancelled=train.cancelled if live else False,
+                departure=dt_util.as_local(train.leaves(train_live)),
+                delay=_minutes(train.delay) if train_live else 0,
+                # Without a platform from the feed: the usual one.
+                platform=(train.platform if feed_live else None)
+                or train.usual_platform,
+                platform_changed=train.platform_changed if feed_live else False,
+                cancelled=train.cancelled if train_live else False,
+                live=train_live,
             ),
-            next_departure=(dt_util.as_local(leaves(following)) if following else None),
+            next_departure=(
+                dt_util.as_local(following.leaves(live(following)))
+                if following
+                else None
+            ),
         )
 
     def _ride(
-        self, person: str, route: RouteConfig, key: str, now: datetime, live: bool
+        self, person: str, route: RouteConfig, key: str, now: datetime
     ) -> Situation | None:
-        departure = next(
-            (
-                d
-                for d in self.coordinator.departures_window(
-                    route.subentry_id, RIDE_BEFORE, RIDE_AFTER
-                )
-                if _key(d) == key
-            ),
-            None,
-        )
+        """On the train (or following it): None once it arrived."""
+        coordinator = self.coordinator
+        departure = coordinator.find_departure(route.subentry_id, key)
         if departure is None:
             return None
-        index = self.coordinator.index
+        live = coordinator.departure_live(departure, now)
+        index = coordinator.index
         calls = (
-            index.calls(departure, self.coordinator.data if live else None)
+            index.calls(departure, coordinator.data if live else None)
             if index is not None
             else []
         )
@@ -428,7 +437,7 @@ class LiveNotifier:
         # Only a stop in between: the destination is already on the first line.
         next_stop = next((name for name, time in calls[:-1] if time > now), None)
         return replace(
-            self._base(person, route, TRAIN, now, live),
+            self._base(person, route, TRAIN, now),
             ride=RideView(
                 key=key,
                 line=_line(departure),
@@ -441,6 +450,7 @@ class LiveNotifier:
                     int((time - leaves).total_seconds() // 60)
                     for _name, time in calls[:-1]
                 ),
+                live=live,
             ),
         )
 

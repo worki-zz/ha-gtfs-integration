@@ -46,6 +46,20 @@ class Departure:
     # The platform it leaves from on (almost) every day, if known.
     usual_platform: str | None = None
 
+    @property
+    def key(self) -> str:
+        """Return what names the train on its service day: trip_id|date."""
+        return f"{self.trip_id}|{self.service_date}"
+
+    def leaves(self, live: bool) -> datetime:
+        """Return when it leaves: expected with live data, else as scheduled.
+
+        A cancelled train keeps its scheduled time.
+        """
+        if live and not self.cancelled:
+            return self.expected_departure
+        return self.scheduled_departure
+
     def as_attribute(self) -> dict[str, Any]:
         """Return the departure as a state attribute entry."""
         return {
@@ -203,12 +217,7 @@ class TimetableIndex:
                     scheduled_arrival,
                     feed,
                 )
-                shown_until = (
-                    departure.scheduled_departure
-                    if departure.cancelled
-                    else departure.expected_departure
-                )
-                if shown_until >= shown_from:
+                if departure.leaves(True) >= shown_from:
                     results.append(departure)
         results = merge_coupled(results)
         results.sort(key=lambda d: (d.expected_departure, d.scheduled_departure))

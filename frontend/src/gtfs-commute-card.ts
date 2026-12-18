@@ -4,12 +4,10 @@ import { property, state } from "lit/decorators.js";
 import { defineElement } from "./define";
 import { loadDashboardElements } from "./elements";
 import { translator } from "./i18n";
-import { age, gtfsColor, selectRows, type Row } from "./model";
+import { age, gtfsColor, isLive, selectRows, type Row } from "./model";
 import { BELL, BELL_OUTLINE, badge, openTrainDialog } from "./train-dialog";
 import {
   cssColor,
-  findFollowed,
-  findFollowedRoute,
   findTravel,
   personOf,
   routeColor,
@@ -30,9 +28,6 @@ const VISIBLE_FAST_EVERY = 5 * 60 * 1000;
 const FETCH_EVERY = 60 * 1000;
 // Departures searched ahead (minutes), as the route sensor does.
 const LOOKAHEAD = 1440;
-// Realtime data counts as live until the normal refresh interval plus this
-// (a refresh takes a few seconds after the interval is over).
-const LIVE_GRACE = 60 * 1000;
 // Departures fetched back at least this far (minutes).
 const KEEP_DEPARTED_MINUTES = 60;
 // Trains that left this recently are always listed (grey).
@@ -299,7 +294,7 @@ class GtfsCommuteCard extends LitElement {
     const t = translator(this.hass);
     const person = personOf(this.hass, this._config);
     const following =
-      findFollowedRoute(this.hass, person) ===
+      findTravel(this.hass, person)?.followedRoute ===
       `${String(route.attributes.origin ?? "")}|${String(route.attributes.destination ?? "")}`;
     const toggle = (): void => this._toggleStationFollow(route.entity_id, person, following);
     // The same HA button both ways (same size): filled neutral while on, plain while off.
@@ -334,10 +329,7 @@ class GtfsCommuteCard extends LitElement {
    * refresh interval; otherwise the card shows it without live colours.
    */
   private _isLive(attributes: Record<string, unknown>): boolean {
-    const updated = attributes.realtime_updated as string | null | undefined;
-    if (!updated) return false;
-    const interval = Number(attributes.normal_interval ?? 5) * 60 * 1000;
-    return this._now - new Date(updated).getTime() <= interval + LIVE_GRACE;
+    return isLive(attributes, this._now);
   }
 
   private _pastMinutes(): number {
@@ -446,7 +438,9 @@ class GtfsCommuteCard extends LitElement {
     const onBoard = this._onBoardKey(route);
     const keep = new Set(this._seen);
     if (onBoard) keep.add(onBoard);
-    const followed = this.hass ? findFollowed(this.hass, personOf(this.hass, this._config)) : undefined;
+    const followed = this.hass
+      ? findTravel(this.hass, personOf(this.hass, this._config))?.followedTrain
+      : undefined;
     if (followed) keep.add(followed);
     const selection = selectRows(
       departures,

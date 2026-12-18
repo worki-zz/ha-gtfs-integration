@@ -4,7 +4,7 @@ import { property, state } from "lit/decorators.js";
 
 import { defineElement } from "./define";
 import { translator } from "./i18n";
-import { badgeText, gtfsColor } from "./model";
+import { badgeText, gtfsColor, isLive } from "./model";
 import {
   arrivalDelay,
   headerDelay,
@@ -198,8 +198,10 @@ class GtfsCommuteTrainDialog extends LitElement {
     `;
   }
 
+  /** Live: the feed is fresh and says something about this train (as on the card). */
   private _live(): boolean {
-    return !!this._train?.departure.realtime;
+    if (!this._train?.departure.realtime || !this._params || !this.hass) return false;
+    return isLive(this.hass.states[this._params.entity]?.attributes, this._now);
   }
 
   private _position(): number {

@@ -207,7 +207,7 @@
         },
         "trip_id": {
           "name": "Trip",
-          "description": "Follow this train (trip_id of a departure) first, then the route."
+          "description": "Follow this train (trip_id of a departure) until it arrives, instead of the route's next trains."
         },
         "service_date": {
           "name": "Service date",

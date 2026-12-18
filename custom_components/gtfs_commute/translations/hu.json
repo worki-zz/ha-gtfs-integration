@@ -207,7 +207,7 @@
         },
         "trip_id": {
           "name": "Vonat",
-          "description": "Először ezt a vonatot (az indulás trip_id-ja) kövesse, utána az útvonalat."
+          "description": "Ezt a vonatot (az indulás trip_id-ja) kövesse az érkezéséig, az útvonal következő vonatai helyett."
         },
         "service_date": {
           "name": "Forgalmi nap",

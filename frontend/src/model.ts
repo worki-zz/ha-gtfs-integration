@@ -87,6 +87,21 @@ export function selectRows(
   return { past, upcoming: ahead.slice(0, shown), following: ahead[shown] };
 }
 
+// Realtime data counts as live until the normal refresh interval plus this
+// (a refresh takes a few seconds after the interval is over).
+const LIVE_GRACE = 60 * 1000;
+
+/**
+ * Whether a route's realtime data is fresh (``attributes`` of its Next
+ * departure sensor): not older than the feed's normal interval.
+ */
+export function isLive(attributes: Record<string, unknown> | undefined, now: number): boolean {
+  const updated = attributes?.realtime_updated as string | null | undefined;
+  if (!updated) return false;
+  const interval = Number(attributes?.normal_interval ?? 5) * 60 * 1000;
+  return now - new Date(updated).getTime() <= interval + LIVE_GRACE;
+}
+
 /** "Updated ... ago" in seconds, minutes or hours. */
 export function age(updated: string | null | undefined, now: number) {
   if (!updated) return undefined;
