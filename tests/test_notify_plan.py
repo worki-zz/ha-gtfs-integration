@@ -127,7 +127,7 @@ def test_arriving_at_station_shows_platform_with_sound() -> None:
     item = _one(plan(_way(phase=STATION, train=_late(7, platform="3")), memory))
     assert item.sound
     assert item.critical_text == "Pl 3"
-    assert _text(item) == "14:39 at Biatorbágy · Platform 3 · +7 min delay\nNext: 14:47"
+    assert _text(item) == "14:39 at Biatorbágy (Pl 3) · +7 min delay\nNext: 14:47"
     assert item.relevance == 0.8
     # After a minute the time is back, silently.
     later = NOW + timedelta(minutes=1, seconds=1)
@@ -163,9 +163,9 @@ def test_platform_change_at_station() -> None:
     assert item.icon == ICON_CHANGED
     assert item.color == AMBER
     assert item.relevance == 1.0
-    assert _text(item) == "14:32 at Biatorbágy · Platform changed to 5\nNext: 14:47"
+    assert _text(item) == "14:32 at Biatorbágy (Pl 5) · Platform changed\nNext: 14:47"
     android = payload(item, android=True)["message"]
-    assert '<font color="#FFC107">5</font>' in android
+    assert '<font color="#FFC107">Pl 5</font>' in android
     # 3 minutes later: the time and the train icon again.
     later = NOW + timedelta(minutes=3, seconds=1)
     item = _one(plan(_way(phase=STATION, train=changed, now=later), memory))
@@ -325,3 +325,15 @@ def test_ride_progress_style_on_android() -> None:
     segments = json.loads(payload(stale, android=True)["data"]["progress_segments"])
     assert segments == [{"length": 10}, {"length": 16}]
     assert "progress_bar_color" not in payload(stale, android=False)["data"]
+
+
+def test_platform_after_the_place_on_the_way() -> None:
+    train = replace(S12, platform="7", platform_changed=True)
+    item = _one(plan(_way(train=train), Memory()))
+    assert _text(item) == "14:32 at Biatorbágy (Pl 7) · Platform changed\nNext: 14:47"
+    assert not item.sound
+    android = payload(item, android=True)["message"]
+    assert android.startswith(
+        '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy '
+        '(<b><font color="#FFC107">Pl 7</font></b>) · '
+    )

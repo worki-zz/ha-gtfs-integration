@@ -127,6 +127,9 @@ class Notification:
     time_place: str = ""
     # Colour of the time on Android (green on time, red late); None: plain.
     time_color: str | None = None
+    # Platform after the place (" (Pl 7)"), amber on Android when changed.
+    platform: str | None = None
+    platform_changed: bool = False
 
     def content(self) -> tuple[Any, ...]:
         """Return what the person sees, to skip sending the same again."""
@@ -144,6 +147,8 @@ class Notification:
             self.status_line,
             self.time_place,
             self.time_color,
+            self.platform,
+            self.platform_changed,
         )
 
 
@@ -354,20 +359,13 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
 
     late = train.delay >= 1
     delay = _delay_part(train.delay) if late else ()
-    first: Line = delay
-    if at_station:
-        if train.platform and train.platform_changed:
-            platform: Line = (
-                ("Platform changed to ", None),
-                (train.platform, CHANGED),
-            )
-        elif train.platform:
-            platform = ((f"Platform {train.platform}", PLATFORM),)
-        else:
-            platform = ()
-        # Nothing about the platform until it is known.
-        if platform:
-            first = (*platform, (" · ", None), *delay) if delay else platform
+    # The platform itself is on the first line after the place ("(Pl 7)").
+    changed_platform = bool(train.platform and train.platform_changed)
+    first: Line = (
+        (("Platform changed", CHANGED), *(((" · ", None), *delay) if delay else ()))
+        if changed_platform
+        else delay
+    )
     lines = _lines(first, next_line)
 
     changed = memory.changed_until is not None and now < memory.changed_until
@@ -388,6 +386,8 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         status_line=bool(first),
         time_place=f" at {situation.origin}",
         time_color=RED if late else GREEN,
+        platform=train.platform,
+        platform_changed=changed_platform,
     )
 
 
@@ -468,6 +468,13 @@ def _html(item: Notification) -> str:
         if item.time_color:
             time = f'<font color="{item.time_color}">{time}</font>'
         time = f"<b>{time}</b>" + html.escape(item.time_place, quote=False)
+        if item.platform:
+            platform = html.escape(f"Pl {item.platform}", quote=False)
+            if item.platform_changed:
+                platform = _HTML_STYLE[CHANGED].format(
+                    red=RED, amber=AMBER, text=platform
+                )
+            time += f" ({platform})"
         if item.status_line and lines:
             lines[0] = f"{time} · {lines[0]}"
         else:
@@ -538,6 +545,8 @@ def payload(
         message = _text(item.lines)
         if item.time_place:
             place = item.time + item.time_place
+            if item.platform:
+                place += f" (Pl {item.platform})"
             if item.status_line and message:
                 message = f"{place} · {message}"
             else:
