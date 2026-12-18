@@ -245,8 +245,9 @@ class LiveNotifier:
                 # Just got off here: not the way back right away.
                 return None
         elif person in self.follows:
+            # Followed with the bell: as if waiting at the station.
             route = self._route(self.follows[person][0])
-            phase = WAY
+            phase = STATION
         else:
             return None
         if route is None:
