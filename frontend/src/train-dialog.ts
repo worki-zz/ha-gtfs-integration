@@ -198,10 +198,15 @@ class GtfsCommuteTrainDialog extends LitElement {
     `;
   }
 
+  /** The route's realtime feed is fresh. */
+  private _feedLive(): boolean {
+    if (!this._params || !this.hass) return false;
+    return isLive(this.hass.states[this._params.entity]?.attributes, this._now);
+  }
+
   /** Live: the feed is fresh and says something about this train (as on the card). */
   private _live(): boolean {
-    if (!this._train?.departure.realtime || !this._params || !this.hass) return false;
-    return isLive(this.hass.states[this._params.entity]?.attributes, this._now);
+    return !!this._train?.departure.realtime && this._feedLive();
   }
 
   private _position(): number {
@@ -215,6 +220,7 @@ class GtfsCommuteTrainDialog extends LitElement {
     const train = this._train;
     if (!train) return nothing;
     if (train.departure.cancelled) return html`<div class="status late">${t("cancelled")}</div>`;
+    if (!this._feedLive()) return html`<div class="status scheduled">${t("no_live_data")}</div>`;
     if (!this._live()) return html`<div class="status scheduled">${t("scheduled")}</div>`;
     const delay = headerDelay(train.stops, train.board, train.alight, this._position()) ?? 0;
     return delay > 0

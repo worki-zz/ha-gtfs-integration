@@ -48,7 +48,7 @@
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
-            "station_radius": "Within this distance of the departure station a followed person is at the station (metres).",
+            "station_radius": "Within this distance of the departure station a tracked person is at the station (metres).",
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
@@ -70,7 +70,7 @@
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
-            "station_radius": "Within this distance of the departure station a followed person is at the station (metres).",
+            "station_radius": "Within this distance of the departure station a tracked person is at the station (metres).",
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
@@ -133,7 +133,7 @@
           "normal_interval": "Normal refresh",
           "fast_interval": "Fast refresh",
           "fast_duration": "Fast refresh lasts",
-          "persons": "Followed people",
+          "persons": "Tracked people",
           "notify_persons": "Live notifications for",
           "notify_path": "Notification opens"
         },
@@ -190,7 +190,7 @@
       }
     },
     "follow_route": {
-      "name": "Follow route",
+      "name": "Follow station or train",
       "description": "Sends live notifications of a route's next trains to a person for a while, even far from the station.",
       "fields": {
         "entity_id": {

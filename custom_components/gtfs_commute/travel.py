@@ -32,7 +32,7 @@ APPROACH_TIMEOUT = timedelta(minutes=20)
 # the station.
 LEAVE_WINDOW = timedelta(minutes=3)
 # On a train until this long after its expected arrival.
-ARRIVAL_GRACE = timedelta(minutes=10)
+ARRIVAL_GRACE = timedelta(minutes=15)
 
 
 @dataclass(slots=True, frozen=True)

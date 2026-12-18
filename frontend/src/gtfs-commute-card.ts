@@ -31,7 +31,7 @@ const LOOKAHEAD = 1440;
 // Departures fetched back at least this far (minutes).
 const KEEP_DEPARTED_MINUTES = 60;
 // Trains that left this recently are always listed (grey).
-const RECENT_DEPARTED_MINUTES = 10;
+const RECENT_DEPARTED_MINUTES = 15;
 // Earlier trains reach back, and later ones ahead, at most this far (minutes).
 const MAX_PAST = 1440;
 const MAX_AHEAD = 1440;
@@ -687,7 +687,7 @@ class GtfsCommuteCard extends LitElement {
         }),
       );
     } else if (followed && !row.departed) {
-      notes.push(t("followed"));
+      notes.push(t("following"));
     }
     if (departure.platform_changed && !departure.cancelled && !row.departed) {
       notes.push(t("platform_changed"));

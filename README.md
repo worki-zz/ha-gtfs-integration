@@ -55,7 +55,7 @@ says how many).
 A train keeps its last realtime state (delay, platform, cancellation) for 24
 hours after it left, also over a restart, so departed trains still show it.
 
-Per feed: **Fast refresh** switch, a **Travel** sensor per followed person
+Per feed: **Fast refresh** switch, a **Travel** sensor per tracked person
 (see below), and (diagnostic) **Realtime status**,
 **Realtime updated**, **Timetable published**.
 
@@ -78,7 +78,7 @@ entities with a location, for example from the Companion app). Each gets a
 | `idle` | None of the below |
 | `approaching` | Getting closer to a route's departure station, within its approaching radius (3 km by default) |
 | `at_station` | Within a route's station radius (500 m by default) of its departure station |
-| `on_train` | Left the station heading for the arrival station when one of the route's trains left; until it arrives (expected arrival + 10 minutes) |
+| `on_train` | Left the station heading for the arrival station when one of the route's trains left; until it arrives (expected arrival + 15 minutes) |
 
 Attributes: `route`, `origin`, `destination`, `distance` (metres to the
 departure station; on a train to the arrival station), `since`, and `train`
@@ -98,14 +98,14 @@ are on.
 ## Live notifications
 
 People in the feed's **Live notifications for** option (by default everyone
-followed) get a Live Activity (iOS) or a Live Update (Android 16+) on their
+tracked) get a Live Activity (iOS) or a Live Update (Android 16+) on their
 Companion app while they travel. Their phones are found from the person's
 device trackers; nothing else to set up.
 
 | Phase | Title | Short status | Message |
 | --- | --- | --- | --- |
 | Approaching | *S12 to Budapest-Déli* (the train's terminus) | departure time | *14:44 at Biatorbágy (Pl 3) · +12 min* / *Next: 14:47* |
-| At the station | same | departure time; *Pl 3* for a minute on arrival, *Pl 5* for 3 minutes after a platform change | *14:39 at Biatorbágy (Pl 5) · +7 min* / *Platform changed: 5* / *Next: 14:47* |
+| At the station | same | departure time and platform, e.g. *14:39 Pl 5* | *14:39 at Biatorbágy (Pl 5) · +7 min* / *Platform changed: 5* / *Next: 14:47* |
 | On the train | *S12 to Budapest-Kelenföld* | arrival time | *22:38 at Budapest-Kelenföld · +3 min* / *Next stop: Budaörs* (progress bar, green / red with live data; on Android broken at each stop; needs a recent Companion app) |
 
 Only the expected times are shown, never the scheduled ones (except with

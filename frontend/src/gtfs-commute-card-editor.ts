@@ -52,9 +52,7 @@ const SCHEMA: SchemaItem[] = [
 
 const HELPERS: Partial<Record<string, TextKey>> = {
   title: "help_title",
-  follow_location: "help_follow_location",
   person: "help_person",
-  highlight_color: "help_highlight_color",
   train_color: "help_train_color",
   past_minutes: "help_past_minutes",
   fast_while_visible: "help_fast_while_visible",

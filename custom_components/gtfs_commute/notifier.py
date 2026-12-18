@@ -314,7 +314,8 @@ class LiveNotifier:
         departure = self.coordinator.find_departure(route.subentry_id, target.train)
         if departure is not None:
             live = self.coordinator.departure_live(departure, now)
-            leaves = departure.leaves(live)
+            # The last known expected time, also while the feed is stale.
+            leaves = departure.leaves(True)
             if leaves > now:
                 return self._waiting(person, route, STATION, now, memory, target.train)
             if live and departure.cancelled:
@@ -428,8 +429,9 @@ class LiveNotifier:
             if index is not None
             else []
         )
-        leaves = departure.expected_departure if live else departure.scheduled_departure
-        arrives = departure.expected_arrival if live else departure.scheduled_arrival
+        # The last known expected times, also while the feed is stale.
+        leaves = departure.expected_departure
+        arrives = departure.expected_arrival
         if now > arrives + ARRIVED_AFTER:
             # Arrived: the notification ends; no "arrived" state.
             self.arrived[person] = (route.destination, arrives + ARRIVAL_QUIET)

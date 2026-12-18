@@ -138,16 +138,14 @@ def test_arriving_at_station_shows_platform_with_sound() -> None:
     plan(_way(train=_late(7, platform="3")), memory)
     item = _one(plan(_way(phase=STATION, train=_late(7, platform="3")), memory))
     assert item.sound
-    assert item.critical_text == "Pl 3"
+    # At the station the short status is the time and the platform.
+    assert item.critical_text == "14:39 Pl 3"
     assert _text(item) == "14:39 at Biatorbágy (Pl 3) · +7 min\nNext: 14:47"
     assert item.relevance == 0.8
-    # After a minute the time is back, silently.
+    # A minute later: the same, silently.
     later = NOW + timedelta(minutes=1, seconds=1)
-    item = _one(
-        plan(_way(phase=STATION, train=_late(7, platform="3"), now=later), memory)
-    )
-    assert not item.sound
-    assert item.critical_text == "14:39"
+    items = plan(_way(phase=STATION, train=_late(7, platform="3"), now=later), memory)
+    assert not any(isinstance(i, Notification) and i.sound for i in items)
 
 
 def test_arriving_without_platform_is_silent() -> None:
@@ -157,10 +155,10 @@ def test_arriving_without_platform_is_silent() -> None:
     assert not item.sound
     assert item.critical_text == "14:32"
     assert _text(item) == "14:32 at Biatorbágy\nNext: 14:47"
-    # The platform announced later: silent, no "Pl N".
+    # The platform announced later: silent, added to the short status.
     item = _one(plan(_way(phase=STATION, train=replace(S12, platform="3")), memory))
     assert not item.sound
-    assert item.critical_text == "14:32"
+    assert item.critical_text == "14:32 Pl 3"
     late = _one(plan(_way(phase=STATION, train=_late(7)), Memory(phase=STATION)))
     assert _text(late) == "14:39 at Biatorbágy · +7 min\nNext: 14:47"
 
@@ -171,7 +169,7 @@ def test_platform_change_at_station() -> None:
     changed = replace(S12, platform="5", platform_changed=True)
     item = _one(plan(_way(phase=STATION, train=changed), memory))
     assert item.sound
-    assert item.critical_text == "Pl 5"
+    assert item.critical_text == "14:32 Pl 5"
     assert item.icon == ICON_CHANGED
     assert item.color == AMBER
     assert item.relevance == 1.0
@@ -181,7 +179,7 @@ def test_platform_change_at_station() -> None:
     # 3 minutes later: the time and the train icon again.
     later = NOW + timedelta(minutes=3, seconds=1)
     item = _one(plan(_way(phase=STATION, train=changed, now=later), memory))
-    assert item.critical_text == "14:32"
+    assert item.critical_text == "14:32 Pl 5"
     assert item.color == GREEN
     assert not item.sound
 
@@ -193,7 +191,12 @@ def test_cancelled_at_station_sounds() -> None:
     assert item.sound
     assert item.icon == ICON_CANCELLED
     assert item.critical_text == "Cancelled"
-    assert _text(item) == "Cancelled · S12 14:32\nNext: 14:47"
+    assert _text(item) == "Cancelled · 14:32 at Biatorbágy\nNext: 14:47"
+    with_platform = replace(S12, cancelled=True, platform="4")
+    item = _one(plan(_way(phase=STATION, train=with_platform), memory))
+    android = payload(item, android=True)["message"]
+    assert android.startswith('<b><font color="#F44336">Cancelled</font></b> · 14:32')
+    assert _text(item).startswith("Cancelled · 14:32 at Biatorbágy (Pl 4)")
 
 
 def test_next_train_same_line_updates_in_place_silently() -> None:
@@ -354,7 +357,7 @@ def test_platform_after_the_place_on_the_way() -> None:
     # Arriving later: the platform as on arrival, the change is not told again.
     item = _one(plan(_way(phase=STATION, train=train), memory))
     assert item.sound
-    assert item.critical_text == "Pl 7"
+    assert item.critical_text == "14:32 Pl 7"
     assert item.icon != ICON_CHANGED
     # At the station: amber, and a line of its own.
     item = _one(plan(_way(phase=STATION, train=train), Memory(phase=STATION)))

@@ -44,11 +44,11 @@
             "approach_radius": "Közeledés körzete",
             "delay_threshold": "Hangot adó késésváltozás",
             "missed_buffer": "Lekésett vonat ennyi után",
-            "preferred": "Preferált"
+            "preferred": "Preferált nekik"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
-            "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
+            "station_radius": "Az indulási állomás ennyi méteres körzetében a figyelt személy az állomáson van.",
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
             "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
@@ -66,11 +66,11 @@
             "approach_radius": "Közeledés körzete",
             "delay_threshold": "Hangot adó késésváltozás",
             "missed_buffer": "Lekésett vonat ennyi után",
-            "preferred": "Preferált"
+            "preferred": "Preferált nekik"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
-            "station_radius": "Az indulási állomás ennyi méteres körzetében a követett személy az állomáson van.",
+            "station_radius": "Az indulási állomás ennyi méteres körzetében a figyelt személy az állomáson van.",
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
             "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
@@ -133,7 +133,7 @@
           "normal_interval": "Normál frissítés",
           "fast_interval": "Sűrű frissítés",
           "fast_duration": "Sűrű frissítés időtartama",
-          "persons": "Követett személyek",
+          "persons": "Figyelt személyek",
           "notify_persons": "Élő értesítések",
           "notify_path": "Értesítés megnyitja"
         },
@@ -190,7 +190,7 @@
       }
     },
     "follow_route": {
-      "name": "Útvonal követése",
+      "name": "Állomás vagy vonat követése",
       "description": "Egy ideig élő értesítést küld egy személynek az útvonal következő vonatairól, akkor is, ha messze van az állomástól.",
       "fields": {
         "entity_id": {

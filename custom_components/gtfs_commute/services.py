@@ -37,7 +37,7 @@ from .coordinator import GtfsCommuteCoordinator
 from .departures import Departure
 
 # A followed train is followed until this long after its expected arrival.
-FOLLOW_TRAIN_GRACE = timedelta(minutes=10)
+FOLLOW_TRAIN_GRACE = timedelta(minutes=15)
 
 FAST_REFRESH_SCHEMA = vol.Schema(
     {

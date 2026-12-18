@@ -110,8 +110,8 @@ def test_approach_station_and_train() -> None:
 def test_on_train_ends_after_arrival_time() -> None:
     state = _run(_at(0, 8), _at(0.15, 12))
     assert state.state == ON_TRAIN
-    assert expire(state, T0 + timedelta(minutes=39)).state == ON_TRAIN
-    assert expire(state, T0 + timedelta(minutes=41)).state == IDLE
+    assert expire(state, T0 + timedelta(minutes=44)).state == ON_TRAIN
+    assert expire(state, T0 + timedelta(minutes=46)).state == IDLE
 
 
 def test_leaving_the_other_way_is_not_a_train() -> None:

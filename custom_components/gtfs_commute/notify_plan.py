@@ -36,9 +36,7 @@ ICON_CHANGED = "mdi:swap-horizontal"
 ICON_CANCELLED = "mdi:cancel"
 ICON_ON_TRAIN = "mdi:seat-passenger"
 
-# "Pl N" in the short status after arriving at the station ...
-ARRIVAL_PLATFORM = timedelta(minutes=1)
-# ... and after a platform change.
+# The platform change icon and colour last this long.
 CHANGED_PLATFORM = timedelta(minutes=3)
 
 CHANNEL = "Train updates"
@@ -172,8 +170,6 @@ class Memory:
     # The changed platform already told (so it is told once).
     announced: str | None = None
     cancelled: bool = False
-    short: str | None = None  # "Pl N" instead of the time ...
-    short_until: datetime | None = None  # ... until then
     changed_until: datetime | None = None  # platform change icon until then
 
 
@@ -236,8 +232,6 @@ def _reset(memory: Memory) -> None:
     memory.delay = None
     memory.announced = None
     memory.cancelled = False
-    memory.short = None
-    memory.short_until = None
     memory.changed_until = None
 
 
@@ -294,15 +288,11 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             sound = True
     if at_station and memory.phase != STATION and train.platform:
         # Arrived at the station (or started following): the platform.
-        memory.short = f"Pl {train.platform}"
-        memory.short_until = now + ARRIVAL_PLATFORM
         sound = True
     if changed and changed != memory.announced:
         memory.announced = changed
         if at_station:
             # At the station a change sounds; on the way only the text tells.
-            memory.short = f"Pl {changed}"
-            memory.short_until = now + CHANGED_PLATFORM
             memory.changed_until = now + CHANGED_PLATFORM
             sound = True
 
@@ -317,7 +307,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             tag=tag,
             title=title,
             lines=_lines((("No live data", None),), next_line),
-            critical_text=_hhmm(train.departure),
+            critical_text=_short(train) if at_station else _hhmm(train.departure),
             icon=ICON_TRAIN,
             color=WHITE,
             relevance=0.3,
@@ -328,16 +318,13 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             platform=train.platform,
         )
     if train.cancelled:
+        place = f" · {_hhmm(train.departure)} at {situation.origin}"
+        if train.platform:
+            place += f" (Pl {train.platform})"
         return Notification(
             tag=tag,
             title=title,
-            lines=_lines(
-                (
-                    ("Cancelled", CANCELLED),
-                    (f" · {train.line} {_hhmm(train.departure)}", None),
-                ),
-                next_line,
-            ),
+            lines=_lines((("Cancelled", CANCELLED), (place, None)), next_line),
             critical_text="Cancelled",
             icon=ICON_CANCELLED,
             color=RED,
@@ -357,7 +344,6 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
     lines = _lines(first, changed_line, next_line)
 
     just_changed = memory.changed_until is not None and now < memory.changed_until
-    showing_short = memory.short_until is not None and now < memory.short_until
     relevance = (1.0 if just_changed else 0.8) if at_station else (0.7 if late else 0.5)
     # Green / red only with live data about the train.
     status = (RED if late else GREEN) if train.live else None
@@ -365,9 +351,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         tag=tag,
         title=title,
         lines=lines,
-        critical_text=(
-            memory.short if showing_short and memory.short else _hhmm(train.departure)
-        ),
+        critical_text=(_short(train) if at_station else _hhmm(train.departure)),
         icon=ICON_CHANGED if just_changed else ICON_TRAIN,
         color=AMBER if just_changed else (status or WHITE),
         relevance=relevance,
@@ -379,6 +363,12 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         platform=train.platform,
         platform_changed=changed_platform,
     )
+
+
+def _short(train: TrainView) -> str:
+    """Return the short status at the station: the time and the platform."""
+    time = _hhmm(train.departure)
+    return f"{time} Pl {train.platform}" if train.platform else time
 
 
 def _lines(*lines: Line) -> tuple[Line, ...]:
