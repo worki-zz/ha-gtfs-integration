@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.12
 
 - Card: while you follow a station (bell) or a train, the card opens that route, even near another station (on board your train's route still wins). The Travel sensor's `following` attribute also names the route's origin and destination.
 - Station follow (the bell): the notification is the same as waiting at the station (platform, its change, sounds), wherever you are.
