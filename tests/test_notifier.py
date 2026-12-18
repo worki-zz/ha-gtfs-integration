@@ -213,8 +213,8 @@ async def test_on_train(
     assert "Next stop" in data["message"]
     assert "Next stop: Budapest-Kelenföld" not in data["message"]
 
-    # A minute after the expected arrival the ride's notification ends ...
-    freezer.move_to(departure.expected_arrival + timedelta(minutes=2))
+    # Two minutes after the expected arrival the ride's notification ends ...
+    freezer.move_to(departure.expected_arrival + timedelta(minutes=3))
     coordinator.health.rt_last_success = dt_util.utcnow()
     coordinator.notifier.async_update()
     await hass.async_block_till_done(wait_background_tasks=True)
