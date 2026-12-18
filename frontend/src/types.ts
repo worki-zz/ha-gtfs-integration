@@ -102,7 +102,7 @@ export interface TrainResponse {
   alight: number;
   stops: TrainStop[];
   person: string | null;
-  following: "train" | "route" | null;
+  following: "train" | null;
 }
 
 declare global {

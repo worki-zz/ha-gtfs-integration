@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING
@@ -18,7 +19,6 @@ from homeassistant.core import (
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .const import TRAVEL_FAST_HOLD
 from .travel import (
     IDLE,
     MAX_ACCURACY,
@@ -129,7 +129,7 @@ class TravelTracker:
         """Return the trains of a route around now."""
         return [
             Train(
-                key=f"{departure.trip_id}|{departure.service_date}",
+                key=departure.key,
                 route=route,
                 departure=departure.expected_departure,
                 arrival=departure.expected_arrival,
@@ -148,7 +148,7 @@ class TravelTracker:
 
     @callback
     def _update(self, person: str, position: Position) -> None:
-        prev = self.states[person]
+        prev = self._current(self.states[person])
         zones = self.zones()
         new = step(prev, position, zones, self.trains)
         self.states[person] = new
@@ -158,12 +158,29 @@ class TravelTracker:
             _LOGGER.debug("%s: %s -> %s", person, prev.state, new.state)
         self._changed()
 
+    def _current(self, state: TravelState) -> TravelState:
+        """Return the state with its train's latest expected arrival.
+
+        The train is noted on boarding; a delay that grows on the way must
+        not end the ride before the train arrives.
+        """
+        train = state.train
+        if train is None:
+            return state
+        departure = self.coordinator.find_departure(train.route, train.key)
+        if departure is None or departure.expected_arrival == train.arrival:
+            return state
+        return replace(state, train=replace(train, arrival=departure.expected_arrival))
+
     @callback
     def async_tick(self, now: datetime | None = None) -> None:
         """Let time pass: trains arrive, approaching times out."""
         now = now or dt_util.utcnow()
         changed = False
-        for person, prev in self.states.items():
+        for person, state in self.states.items():
+            prev = self._current(state)
+            if prev is not state:
+                self.states[person] = prev
             new = expire(prev, now)
             if new is not prev:
                 self.states[person] = new
@@ -171,24 +188,16 @@ class TravelTracker:
         if changed:
             self._changed()
         else:
-            self._hold_fast(now)
+            self._hold_fast()
 
     @callback
     def _changed(self) -> None:
-        self._hold_fast(dt_util.utcnow())
+        self._hold_fast()
         for update in list(self._listeners):
             update()
 
     @callback
-    def _hold_fast(self, now: datetime) -> None:
+    def _hold_fast(self) -> None:
         """Keep fast refresh on while anyone travels."""
-        if all(state.state == IDLE for state in self.states.values()):
-            return
-        until = self.coordinator.fast_until
-        if until is not None and until - now > TRAVEL_FAST_HOLD / 2:
-            return
-        self.coordinator.config_entry.async_create_background_task(
-            self.hass,
-            self.coordinator.async_start_fast(TRAVEL_FAST_HOLD, extend=True),
-            "gtfs_commute travel fast refresh",
-        )
+        if any(state.state != IDLE for state in self.states.values()):
+            self.coordinator.async_hold_fast()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
@@ -279,17 +279,7 @@ class TravelSensor(_FeedSensor):
         )
         train: dict[str, Any] | None = None
         if travel.train is not None:
-            trip_id, service_date = travel.train.key.split("|", 1)
-            departure = next(
-                (
-                    d
-                    for d in coordinator.departures_window(
-                        travel.train.route, timedelta(hours=3), timedelta(hours=1)
-                    )
-                    if d.trip_id == trip_id and d.service_date == service_date
-                ),
-                None,
-            )
+            departure = coordinator.find_departure(travel.train.route, travel.train.key)
             train = (
                 departure.as_attribute()
                 if departure is not None

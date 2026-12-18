@@ -45,6 +45,7 @@ from .const import (
     RT_STALE_AFTER,
     STORAGE_VERSION,
     SUBENTRY_ROUTE,
+    TRAVEL_FAST_HOLD,
 )
 from .departures import Departure, TimetableIndex
 from .history import (
@@ -74,6 +75,12 @@ from .static import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+# A train is looked up this far before and after now.
+FIND_WINDOW = timedelta(hours=12)
+# Realtime data older than the normal interval plus this is not live.
+LIVE_GRACE = timedelta(minutes=1)
 
 STATIC_TIMEOUT = 180
 
@@ -528,6 +535,47 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             route.key, now, self.data, None, after, before
         )
         return self._decorate(route, departures, now)
+
+    def is_live(self, now: datetime | None = None) -> bool:
+        """Return whether the realtime data is fresh (as on the card)."""
+        last = self.health.rt_last_success
+        now = now or dt_util.utcnow()
+        return last is not None and now - last <= self.normal_interval + LIVE_GRACE
+
+    def departure_live(self, departure: Departure, now: datetime | None = None) -> bool:
+        """Return whether a train has live data.
+
+        The feed is fresh and it says something about the train: it started,
+        has a delay or is cancelled (``Departure.realtime``).
+        """
+        return departure.realtime and self.is_live(now)
+
+    def find_departure(self, subentry_id: str, key: str) -> Departure | None:
+        """Return a train of a route by its key (trip_id|date), around now.
+
+        Every part that follows one train looks it up here, so each finds
+        the same trains.
+        """
+        return next(
+            (
+                d
+                for d in self.departures_window(subentry_id, FIND_WINDOW, FIND_WINDOW)
+                if d.key == key
+            ),
+            None,
+        )
+
+    @callback
+    def async_hold_fast(self) -> None:
+        """Keep fast refresh on a while longer (someone travels or follows)."""
+        until = self.fast_until
+        if until is not None and until - dt_util.utcnow() > TRAVEL_FAST_HOLD / 2:
+            return
+        self.config_entry.async_create_background_task(
+            self.hass,
+            self.async_start_fast(TRAVEL_FAST_HOLD, extend=True),
+            "gtfs_commute hold fast refresh",
+        )
 
     def _decorate(
         self, route: RouteConfig, departures: list[Departure], now: datetime

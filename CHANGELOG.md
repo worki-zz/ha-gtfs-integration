@@ -1,7 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.8.13
 
+- Following a train that leaves more than an hour later no longer stops right away; every part (notifications, Travel sensor, actions) now looks a train up the same way, 12 hours around now.
+- A followed train that is cancelled stays a *Cancelled* waiting notification until it would have left (plus the missed-train buffer), then following ends; before, it turned into a ride.
+- A follow by hand wins over boarding another train; boarding the followed train, or any train of the followed route, still ends it and shows the ride.
+- On a train, the Travel sensor follows the train's latest expected arrival; before, a delay that grew after boarding could end the ride (and its notification) on the way.
+- Live data is the same everywhere: the feed is fresh and it says something about the train (started, delayed or cancelled). The notification shows a train without such data without green / red, and the train details no longer say *On time* while the feed is stale.
+- Platform changes come from one rule (changed since first given, or not the usual platform) on the card and in the notification; the notification shows the usual platform until the feed gives one, and a different one is told as a change. On the way a changed platform is marked in the text, silently.
+- A followed train keeps fast refresh on from its departure to its arrival, not from the moment it is followed.
+- Notification delay text is *+7 min* (was *+7 min delay*).
+- At the station the notification's short status (Dynamic Island, Android status bar) is the time and the platform, e.g. *18:50 · Pl 10* (was *Pl N* for a minute on arrival and 3 minutes after a change, otherwise the time); on the way only the time.
+- A cancelled train's first line starts with the status: *Cancelled · 08:15 at Biatorbágy (Pl 7)*.
+- After the arrival everything waits 15 minutes: the Travel sensor stays *on_train* (was 10), a followed train is followed (was 10), departed trains stay on the card (was 10); the notification still ends two minutes after the arrival. A ride uses the last known expected times also while the feed is stale (was: the timetable).
+- Train details say *No live data* while the feed is stale (was *On time* / *Schedule*).
+- Texts: *Tracked people* (was *Followed people*), card option *Show the nearest station* (was *Follow location*, no help text), *Follow station or train* action, *On this train to …*, one *Following* text; HU *Preferált nekik*.
+- Texts: Earlier trains reach back 24 hours (the help said 12); the `follow_route` trip help no longer says the route follows the train; the fast refresh dot no longer says "tap to stop"; Follow location and On-board highlight help name followed trains too.
 - The automatic (location based) notification counts as following: the card's bell is filled near or at the station, the train details show *Following* on board, and turning it off there clears it until your situation changes (leaving the station, boarding, getting off). The Travel sensor's `following` / `following_route` include it.
 
 ## 0.8.12

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -356,3 +357,159 @@ async def test_get_train_and_follow_it(
     assert calls[-1].data["data"]["critical_text"] == expected
     assert calls[-1].data["title"].endswith("to Budapest-Kelenföld")
     assert "Next stop" in calls[-1].data["message"]
+
+
+async def _follow_train(hass: HomeAssistant, departure: Any) -> None:
+    await hass.services.async_call(
+        "gtfs_commute",
+        "follow_route",
+        {
+            "entity_id": ROUTE_SENSOR,
+            "trip_id": departure.trip_id,
+            "service_date": departure.service_date,
+            "person": "person.kristof",
+        },
+        blocking=True,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_follow_a_train_hours_ahead(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "iOS")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    now = dt_util.utcnow()
+    later = next(
+        d
+        for d in coordinator.departures_window(
+            route.subentry_id, timedelta(0), timedelta(hours=12)
+        )
+        if d.scheduled_departure > now + timedelta(hours=3)
+    )
+    await _follow_train(hass, later)
+    assert coordinator.notifier is not None
+    assert coordinator.notifier.following("person.kristof") == (
+        route.subentry_id,
+        later.key,
+    )
+    expected = dt_util.as_local(later.scheduled_departure).strftime("%H:%M")
+    assert calls[-1].data["data"]["critical_text"] == expected
+    # No fast refresh for hours before the train leaves.
+    assert coordinator.fast_until is None
+
+
+async def test_followed_train_cancelled_is_not_a_ride(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    calls = _phone(hass, "iOS")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    second = coordinator.departures[route.subentry_id][1]
+    await _follow_train(hass, second)
+
+    window = coordinator.departures_window
+
+    def cancelled(subentry: str, before: timedelta, after: timedelta) -> list[Any]:
+        return [
+            replace(d, cancelled=True, realtime=True) if d.key == second.key else d
+            for d in window(subentry, before, after)
+        ]
+
+    coordinator.departures_window = cancelled
+    assert coordinator.notifier is not None
+    # Just after it would have left: still shown as cancelled, not as a ride.
+    freezer.move_to(second.scheduled_departure + timedelta(minutes=1))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["data"]["critical_text"] == "Cancelled"
+    assert "progress" not in calls[-1].data["data"]
+    # After the missed-train buffer: following ends.
+    freezer.move_to(second.scheduled_departure + timedelta(minutes=5))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["message"] == "clear_notification"
+    assert coordinator.notifier.following("person.kristof") is None
+
+
+async def test_follow_by_hand_beats_another_train(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    calls = _phone(hass, "iOS")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    first, second = coordinator.departures[route.subentry_id][:2]
+    await _follow_train(hass, second)
+    # On board another train: the followed one stays.
+    freezer.move_to(first.expected_departure + timedelta(minutes=1))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    assert coordinator.tracker is not None
+    coordinator.tracker.states["person.kristof"] = TravelState(
+        state=ON_TRAIN,
+        route=route.subentry_id,
+        train=Train(
+            key=first.key,
+            route=route.subentry_id,
+            departure=first.expected_departure,
+            arrival=first.expected_arrival,
+        ),
+    )
+    assert coordinator.notifier is not None
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert coordinator.notifier.following("person.kristof") == (
+        route.subentry_id,
+        second.key,
+    )
+    assert "person.kristof" in coordinator.notifier.follows
+    expected = dt_util.as_local(second.expected_departure).strftime("%H:%M")
+    assert calls[-1].data["data"]["critical_text"] == expected
+
+
+async def test_ride_follows_a_growing_delay(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    first = coordinator.departures[route.subentry_id][0]
+    assert coordinator.tracker is not None
+    tracker = coordinator.tracker
+    # Noted on boarding 20 minutes earlier than the train now arrives.
+    tracker.states["person.kristof"] = TravelState(
+        state=ON_TRAIN,
+        route=route.subentry_id,
+        train=Train(
+            key=first.key,
+            route=route.subentry_id,
+            departure=first.expected_departure,
+            arrival=first.expected_arrival - timedelta(minutes=20),
+        ),
+    )
+    freezer.move_to(first.expected_arrival - timedelta(minutes=5))
+    tracker.async_tick()
+    state = tracker.states["person.kristof"]
+    assert state.state == ON_TRAIN
+    assert state.train is not None
+    assert state.train.arrival == first.expected_arrival
