@@ -132,6 +132,12 @@ for that train (as at the station), wherever you are; once it left, it is
 shown as if you were on it (its arrival where you get off, next stop,
 progress).
 
+The automatic notifications count as following too: near or at the station
+the card's bell is filled, on board the train's details show *Following*.
+Turning it off there (or `follow_route` with `duration: 0`) clears that
+notification until your situation changes (you leave the station, board or
+get off).
+
 ## Card
 
 The **GTFS Commute** card is in the dashboard's card picker; nothing to add
@@ -191,7 +197,8 @@ still works as a single route.
   `extend` (only lengthen a running fast refresh).
 - `gtfs_commute.get_departures`: the departures of a route in a time window.
 - `gtfs_commute.follow_route`: live notifications of a route's next trains for
-  `duration` minutes (60 by default; `0` stops), to `person` or the user who
+  `duration` minutes (60 by default; `0` stops, also the automatic one of the
+  moment), to `person` or the user who
   calls it, wherever they are. With `trip_id` and `service_date` (of a
   departure) that train, as if on board, until it arrives. Also keeps fast refresh on.
 - `gtfs_commute.get_train`: every stop of one train (`entity_id`, `trip_id`,
