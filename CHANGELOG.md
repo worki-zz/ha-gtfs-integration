@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Card header: the station follow bell is the same HA button on and off (plain / filled), so it keeps its size.
+
 ## 0.8.11
 
 - Live notifications end two minutes after the train's expected arrival (before: when the phone reached the destination or 10 minutes later), also for a followed train, whose following then stops. For 15 minutes after getting off, no waiting notification starts at that station (the way back), unless the route is followed with the bell.
