@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Live notifications: the first line is "11:35 at Biatorbágy" while waiting too (like on the train), with the delay / platform on the same line ("11:35 at Biatorbágy · +2 min delay"); on Android the time is green on time, red late; "Next stop:" with a colon.
+
 ## 0.8.10
 
 - Train details while following: an icon-only bell button (like the card header's) stops following; next to it "Following" and, below, where (waiting at / until).
