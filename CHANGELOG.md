@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Live notifications while waiting: the platform follows the station on the first line, also on the way ("11:02 at Budapest-Kelenföld (Pl 7)"); after a change it is amber on Android and "Platform changed" follows. Sounds unchanged.
+- Live notifications while waiting: the platform follows the station on the first line, also on the way ("11:02 at Budapest-Kelenföld (Pl 7)"); after a change it is amber on Android and a line of its own, "Platform changed: 7" (bold amber on Android), comes before "Next". Sounds unchanged.
 - Live notifications on the train are silent (next stop, delay changes), unless the delay grows by 10 minutes or more.
 - Card header: the station follow bell is the same HA button on and off (plain / filled), so it keeps its size.
 

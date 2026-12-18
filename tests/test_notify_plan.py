@@ -163,7 +163,7 @@ def test_platform_change_at_station() -> None:
     assert item.icon == ICON_CHANGED
     assert item.color == AMBER
     assert item.relevance == 1.0
-    assert _text(item) == "14:32 at Biatorbágy (Pl 5) · Platform changed\nNext: 14:47"
+    assert _text(item) == "14:32 at Biatorbágy (Pl 5)\nPlatform changed: 5\nNext: 14:47"
     android = payload(item, android=True)["message"]
     assert '<font color="#FFC107">Pl 5</font>' in android
     # 3 minutes later: the time and the train icon again.
@@ -330,10 +330,11 @@ def test_ride_progress_style_on_android() -> None:
 def test_platform_after_the_place_on_the_way() -> None:
     train = replace(S12, platform="7", platform_changed=True)
     item = _one(plan(_way(train=train), Memory()))
-    assert _text(item) == "14:32 at Biatorbágy (Pl 7) · Platform changed\nNext: 14:47"
+    assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nPlatform changed: 7\nNext: 14:47"
     assert not item.sound
     android = payload(item, android=True)["message"]
     assert android.startswith(
         '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy '
-        '(<b><font color="#FFC107">Pl 7</font></b>) · '
+        '(<b><font color="#FFC107">Pl 7</font></b>)<br>'
+        '<b><font color="#FFC107">Platform changed: 7</font></b><br>Next: 14:47'
     )
