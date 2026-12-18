@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Live notifications on the train: no "Next stop" once the next stop is where you get off (it is already on the first line).
-- Live notifications on Android 16: the ride's progress bar uses the progress style of newer Companion apps: status colour (green / red), a point at each stop in between, a train as the tracker. Older apps ignore it and show the plain bar.
+- Live notifications on Android 16: the ride's progress bar uses the progress style of newer Companion apps: a plain bar broken at each stop in between, the travelled part green / red with live data. No icons. Older apps ignore it and show the plain bar.
 - Live notifications: the first line is "11:35 at Biatorbágy" while waiting too (like on the train), with the delay / platform on the same line ("11:35 at Biatorbágy · +2 min delay"); on Android the time is green on time, red late; "Next stop:" with a colon.
 
 ## 0.8.10
