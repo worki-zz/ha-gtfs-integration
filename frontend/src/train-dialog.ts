@@ -320,14 +320,14 @@ class GtfsCommuteTrainDialog extends LitElement {
           <ha-button
             appearance="filled"
             variant="neutral"
+            size="s"
             title=${t("stop_following")}
             ?disabled=${this._busy}
             @click=${() => this._follow(false)}
-          >
-            <ha-svg-icon slot="start" .path=${BELL}></ha-svg-icon>
-            ${t("following")}
-          </ha-button>
+            ><ha-svg-icon .path=${BELL}></ha-svg-icon
+          ></ha-button>
           <div>
+            <div class="following-title">${t("following")}</div>
             <div class="following-sub">
               ${onBoard
                 ? t("following_until", { station: train.stops[train.alight]?.name ?? "" })
@@ -658,6 +658,12 @@ class GtfsCommuteTrainDialog extends LitElement {
     .line .number {
       margin-left: 4px;
       font-weight: 400;
+    }
+    .following-title {
+      font-size: var(--ha-font-size-m, 14px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      line-height: 20px;
+      color: var(--primary-text-color);
     }
     .following-sub {
       font-size: 12px;
