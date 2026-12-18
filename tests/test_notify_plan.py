@@ -11,6 +11,7 @@ from custom_components.gtfs_commute.notify_plan import (
     AMBER,
     CLEAR,
     GREEN,
+    GREY,
     ICON_CANCELLED,
     ICON_CHANGED,
     ICON_ON_TRAIN,
@@ -348,6 +349,7 @@ def test_platform_after_the_place_on_the_way() -> None:
     item = _one(plan(_way(train=train), memory))
     assert not item.sound
     assert item.icon != ICON_CHANGED
+    assert item.critical_text == "14:32 │ 7"
     assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nPlatform changed: 7\nNext: 14:47"
     assert payload(item, android=True)["message"] == (
         '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy '
@@ -413,3 +415,14 @@ def test_changed_platform_known_on_a_new_train_is_not_a_change_event() -> None:
     assert not item.sound
     assert item.icon != ICON_CHANGED
     assert "Platform changed: 6" in _text(item)
+
+
+def test_departed_train_is_grey_and_silent() -> None:
+    memory = Memory()
+    plan(_way(phase=STATION, train=replace(S12, platform="10")), memory)
+    gone = replace(S12, platform="10", departed=True)
+    item = _one(plan(_way(phase=STATION, train=gone), memory))
+    assert not item.sound
+    assert item.color == GREY
+    assert item.time_color == GREY
+    assert _text(item) == "14:32 at Biatorbágy (Pl 10) · Departed\nNext: 14:47"

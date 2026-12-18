@@ -21,7 +21,8 @@ export function toRow(departure: Departure, now: number): Row {
   const scheduled = new Date(departure.scheduled_departure);
   const expected = new Date(departure.expected_departure);
   const time = departure.cancelled ? scheduled : expected;
-  const departed = time.getTime() < now;
+  // Times are whole minutes: the train may leave until the minute is over.
+  const departed = time.getTime() + 60000 <= now;
   return {
     key: rowKey(departure),
     departure,

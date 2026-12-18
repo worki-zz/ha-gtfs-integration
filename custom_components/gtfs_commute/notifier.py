@@ -406,6 +406,8 @@ class LiveNotifier:
                 platform_changed=train.platform_changed if feed_live else False,
                 cancelled=train.cancelled if train_live else False,
                 live=train_live,
+                # Times are whole minutes: left once its minute is over.
+                departed=train.leaves(train_live) + timedelta(minutes=1) <= now,
             ),
             next_departure=(
                 dt_util.as_local(following.leaves(live(following)))

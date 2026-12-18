@@ -30,6 +30,7 @@ GREEN = "#4CAF50"
 RED = "#F44336"
 AMBER = "#FFC107"
 WHITE = "#FFFFFF"
+GREY = "#9E9E9E"
 
 ICON_TRAIN = "mdi:train"
 ICON_CHANGED = "mdi:swap-horizontal"
@@ -66,6 +67,8 @@ class TrainView:
     platform_changed: bool
     cancelled: bool
     live: bool = True  # the feed says something about this train
+    # Its minute is over: it left (shown until the missed-train buffer ends).
+    departed: bool = False
 
 
 @dataclass(slots=True, frozen=True)
@@ -307,7 +310,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             tag=tag,
             title=title,
             lines=_lines((("No live data", None),), next_line),
-            critical_text=_short(train) if at_station else _hhmm(train.departure),
+            critical_text=_short(train),
             icon=ICON_TRAIN,
             color=WHITE,
             relevance=0.3,
@@ -332,6 +335,23 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             sound=sound,
         )
 
+    if train.departed:
+        return Notification(
+            tag=tag,
+            title=title,
+            lines=_lines((("Departed", None),), next_line),
+            critical_text=_hhmm(train.departure),
+            icon=ICON_TRAIN,
+            color=GREY,
+            relevance=0.3,
+            sound=False,
+            time=_hhmm(train.departure),
+            status_line=True,
+            time_place=f" at {situation.origin}",
+            time_color=GREY,
+            platform=train.platform,
+        )
+
     late = train.live and train.delay >= 1
     delay = _delay_part(train.delay) if late else ()
     # The platform itself is on the first line after the place ("(Pl 7)").
@@ -351,7 +371,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
         tag=tag,
         title=title,
         lines=lines,
-        critical_text=(_short(train) if at_station else _hhmm(train.departure)),
+        critical_text=_short(train),
         icon=ICON_CHANGED if just_changed else ICON_TRAIN,
         color=AMBER if just_changed else (status or WHITE),
         relevance=relevance,
@@ -366,7 +386,7 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
 
 
 def _short(train: TrainView) -> str:
-    """Return the short status at the station: the time and the platform."""
+    """Return the short status before boarding: the time and the platform."""
     time = _hhmm(train.departure)
     return f"{time} │ {train.platform}" if train.platform else time
 
