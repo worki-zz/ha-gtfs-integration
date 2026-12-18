@@ -30,6 +30,7 @@ GREEN = "#4CAF50"
 RED = "#F44336"
 AMBER = "#FFC107"
 WHITE = "#FFFFFF"
+GREY = "#9E9E9E"
 
 ICON_TRAIN = "mdi:train"
 ICON_CHANGED = "mdi:swap-horizontal"
@@ -66,6 +67,8 @@ class TrainView:
     platform_changed: bool
     cancelled: bool
     live: bool = True  # the feed says something about this train
+    # Its minute is over: it left (shown until the missed-train buffer ends).
+    departed: bool = False
 
 
 @dataclass(slots=True, frozen=True)
@@ -330,6 +333,23 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
             color=RED,
             relevance=1.0,
             sound=sound,
+        )
+
+    if train.departed:
+        return Notification(
+            tag=tag,
+            title=title,
+            lines=_lines((("Departed", None),), next_line),
+            critical_text=_hhmm(train.departure),
+            icon=ICON_TRAIN,
+            color=GREY,
+            relevance=0.3,
+            sound=False,
+            time=_hhmm(train.departure),
+            status_line=True,
+            time_place=f" at {situation.origin}",
+            time_color=GREY,
+            platform=train.platform,
         )
 
     late = train.live and train.delay >= 1

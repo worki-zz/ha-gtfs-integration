@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A train counts as departed once its minute is over (it may leave until then), on the card and in the notification. During the missed-train buffer the notification shows it grey and silent: *21:33 at Budapest-Kelenföld (Pl 10) · Departed*.
+
 ## 0.8.14
 
 - At the station the notification's short status is *18:50 │ 10* (the time, a bar and the platform): *18:50 · Pl 10* did not fit the Android status bar chip, which then showed nothing.
