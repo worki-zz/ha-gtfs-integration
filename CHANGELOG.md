@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.10
 
 - Train details while following: an icon-only bell button (like the card header's) stops following; next to it "Following" and, below, where (waiting at / until).
 - Card option `train_color` (default `blue`, also in the visual editor): colour of the train and its travelled line in train details.
