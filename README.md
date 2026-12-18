@@ -147,6 +147,7 @@ routes:                   # the first one is the default
 follow_location: true     # show the route the person travels on
 person: person.kristof    # default: the logged-in user's person
 highlight_color: primary  # background of the train the person is on
+train_color: blue        # the train and its travelled line in train details
 count: 5                  # trains shown
 hide_within: 0            # hide trains leaving within this many minutes
 past_minutes: 60          # earlier trains per tap on Earlier

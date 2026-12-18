@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Card option `train_color` (default `blue`, also in the visual editor): colour of the train and its travelled line in train details.
 - Train details: every stop after the boarding stop shows the train's arrival time and arrival delay there (stops up to and including boarding show the departure).
 - Card: a departed train has no "Departed" note under it; it is shown in grey only.
 

@@ -50,6 +50,7 @@ export const DEFAULTS = {
   compact: false,
   follow_location: true,
   highlight_color: "primary",
+  train_color: "blue",
 };
 
 type Config = CardConfig & typeof DEFAULTS;
@@ -423,6 +424,7 @@ class GtfsCommuteCard extends LitElement {
       entity,
       departure,
       person: personOf(this.hass, this._config),
+      trainColor: cssColor(this._config.train_color),
     });
   }
 

@@ -44,6 +44,8 @@ export interface TrainDialogParams {
   entity: string;
   departure: Departure;
   person?: string;
+  /** CSS colour of the train and the travelled rail. */
+  trainColor?: string;
 }
 
 function formatTime(hass: HomeAssistant, value: Date): string {
@@ -509,7 +511,7 @@ class GtfsCommuteTrainDialog extends LitElement {
     }
     .rail.travelled,
     .travelled .rail {
-      background: var(--primary-color);
+      background: var(--gtfs-commute-train, var(--primary-color));
     }
     .toggle .rail {
       top: 0;
@@ -546,10 +548,10 @@ class GtfsCommuteTrainDialog extends LitElement {
       background: var(--primary-text-color);
     }
     .dot.travelled {
-      border-color: var(--primary-color);
+      border-color: var(--gtfs-commute-train, var(--primary-color));
     }
     .key .dot.travelled {
-      background: var(--primary-color);
+      background: var(--gtfs-commute-train, var(--primary-color));
     }
     .dot.skipped {
       border-color: var(--disabled-text-color);
@@ -570,8 +572,8 @@ class GtfsCommuteTrainDialog extends LitElement {
       justify-content: center;
     }
     .travelled .chevron {
-      border-color: var(--primary-color);
-      color: var(--primary-color);
+      border-color: var(--gtfs-commute-train, var(--primary-color));
+      color: var(--gtfs-commute-train, var(--primary-color));
     }
     .train.at-toggle {
       top: 8px;
@@ -584,7 +586,7 @@ class GtfsCommuteTrainDialog extends LitElement {
       width: 24px;
       height: 24px;
       border-radius: 12px;
-      background: var(--primary-color);
+      background: var(--gtfs-commute-train, var(--primary-color));
       color: #fff;
       display: flex;
       align-items: center;
@@ -673,6 +675,7 @@ export function openTrainDialog(params: TrainDialogParams): void {
   if (!Dialog) return;
   document.querySelectorAll(DIALOG_TAG).forEach((old) => old.remove());
   const dialog = new Dialog();
+  if (params.trainColor) dialog.style.setProperty("--gtfs-commute-train", params.trainColor);
   document.body.appendChild(dialog);
   dialog.showDialog(params);
 }

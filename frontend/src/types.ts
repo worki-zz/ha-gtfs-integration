@@ -49,6 +49,7 @@ export interface CardConfig {
   person?: string;
   /** Background of the train the person is on. */
   highlight_color?: string;
+  train_color?: string;
   /** A single route (before 0.5). */
   entity?: string;
   title?: string;
