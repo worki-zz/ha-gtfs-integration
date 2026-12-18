@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 import hashlib
 import html
+import json
 import re
 from typing import Any
 
@@ -79,6 +80,9 @@ class RideView:
     next_stop: str | None
     progress: int  # minutes since the departure
     progress_max: int  # minutes from the departure to the arrival
+    # Minutes from the departure to each stop in between (Android 16 shows a
+    # point per stop on the progress bar).
+    stops: tuple[int, ...] = ()
 
 
 @dataclass(slots=True, frozen=True)
@@ -111,6 +115,8 @@ class Notification:
     relevance: float
     sound: bool
     progress: tuple[int, int] | None = None
+    # Positions (minutes) of the stops in between on the progress bar.
+    progress_stops: tuple[int, ...] = ()
     # The time, first in bold on Android (where the short status only shows
     # in the status bar), before the first line when that is a status line.
     time: str = ""
@@ -132,6 +138,7 @@ class Notification:
             self.color,
             self.relevance,
             self.progress,
+            self.progress_stops,
             self.time,
             self.status_line,
             self.time_place,
@@ -411,6 +418,9 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
         ),
         time=_hhmm(ride.arrival),
         status_line=bool(first),
+        progress_stops=tuple(
+            minute for minute in ride.stops if 0 < minute < ride.progress_max
+        ),
         time_place=f" at {situation.destination}",
         time_color=None if not situation.live else (RED if late else GREEN),
     )
@@ -451,6 +461,24 @@ def _html(item: Notification) -> str:
     return "<br>".join(lines)
 
 
+def _progress_style(item: Notification) -> dict[str, Any]:
+    """Android 16 progress style: status colour, a point per stop, a train.
+
+    Ignored by Companion apps without progress style support, which then show
+    the plain bar.
+    """
+    assert item.progress is not None
+    total = item.progress[1]
+    return {
+        "progress_segments": json.dumps([{"length": total, "color": item.color}]),
+        "progress_points": json.dumps(
+            [{"position": minute} for minute in item.progress_stops]
+        ),
+        "progress_tracker_icon": "mdi:train",
+        "progress_tracker_color": item.color,
+    }
+
+
 def payload(
     item: Notification | Clear, android: bool, url: str | None = None
 ) -> dict[str, Any]:
@@ -473,6 +501,7 @@ def payload(
         }
         if item.progress is not None:
             data["progress"], data["progress_max"] = item.progress
+            data |= _progress_style(item)
         if url:
             data["clickAction"] = url
         message = _html(item)
