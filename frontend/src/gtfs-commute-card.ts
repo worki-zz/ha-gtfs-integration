@@ -696,9 +696,7 @@ class GtfsCommuteCard extends LitElement {
           time: this._formatTime(new Date(departure.expected_arrival)),
         }),
       );
-    } else if (row.departed) {
-      notes.push(t("departed"));
-    } else if (followed) {
+    } else if (followed && !row.departed) {
       notes.push(t("followed"));
     }
     if (departure.platform_changed && !departure.cancelled && !row.departed) {
