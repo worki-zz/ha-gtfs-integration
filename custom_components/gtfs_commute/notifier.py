@@ -346,7 +346,8 @@ class LiveNotifier:
         )
         leaves = departure.expected_departure if live else departure.scheduled_departure
         arrives = departure.expected_arrival if live else departure.scheduled_arrival
-        next_stop = next((name for name, time in calls if time > now), None)
+        # Only a stop in between: the destination is already on the first line.
+        next_stop = next((name for name, time in calls[:-1] if time > now), None)
         return replace(
             self._base(person, route, TRAIN, now, live),
             ride=RideView(
