@@ -29,6 +29,7 @@ const SCHEMA: SchemaItem[] = [
   { name: "follow_location", selector: { boolean: {} } },
   { name: "person", selector: { entity: { filter: { domain: "person" } } } },
   { name: "highlight_color", selector: { ui_color: { default_color: "primary" } } },
+  { name: "train_color", selector: { ui_color: { default_color: "blue" } } },
   {
     name: "",
     type: "grid",
@@ -54,6 +55,7 @@ const HELPERS: Partial<Record<string, TextKey>> = {
   follow_location: "help_follow_location",
   person: "help_person",
   highlight_color: "help_highlight_color",
+  train_color: "help_train_color",
   past_minutes: "help_past_minutes",
   fast_while_visible: "help_fast_while_visible",
   refresh_button: "help_refresh_button",
