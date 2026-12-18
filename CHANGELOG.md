@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Live notifications on the train are silent (next stop, delay changes), unless the delay grows by 10 minutes or more.
 - Card header: the station follow bell is the same HA button on and off (plain / filled), so it keeps its size.
 
 ## 0.8.11

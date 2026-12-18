@@ -242,7 +242,14 @@ def test_ride_delay_change_sounds() -> None:
     memory = Memory()
     plan(_ride(delay=1), memory)
     item = _one(plan(_ride(delay=3, next_stop="Budaörs"), memory))
-    assert item.sound
+    # On the train a small change and the next stop are silent ...
+    assert not item.sound
+    assert not _one(plan(_ride(delay=2, next_stop="Budaörs"), memory)).sound
+    # ... a delay grown by 10 minutes sounds.
+    assert _one(plan(_ride(delay=12, next_stop="Budaörs"), memory)).sound
+    assert not _one(plan(_ride(delay=13, next_stop="Budaörs"), memory)).sound
+    item = _one(plan(_ride(delay=3, next_stop="Budaörs"), memory))
+    assert not item.sound
     assert (
         _text(item) == "14:58 at Budapest-Kelenföld · +3 min delay\nNext stop: Budaörs"
     )
