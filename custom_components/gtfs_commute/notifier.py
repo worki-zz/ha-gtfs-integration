@@ -44,7 +44,7 @@ WAIT_AFTER = timedelta(hours=6)
 RIDE_BEFORE = timedelta(hours=6)
 RIDE_AFTER = timedelta(hours=1)
 # The ride's notification ends this long after the train's expected arrival.
-ARRIVED_AFTER = timedelta(minutes=1)
+ARRIVED_AFTER = timedelta(minutes=2)
 # After getting off, no waiting notification at that station for this long
 # (unless the route is followed with the bell).
 ARRIVAL_QUIET = timedelta(minutes=15)
