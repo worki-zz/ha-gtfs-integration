@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The automatic (location based) notification counts as following: the card's bell is filled near or at the station, the train details show *Following* on board, and turning it off there clears it until your situation changes (leaving the station, boarding, getting off). The Travel sensor's `following` / `following_route` include it.
+
 ## 0.8.12
 
 - Card: while you follow a station (bell) or a train, the card opens that route, even near another station (on board your train's route still wins). The Travel sensor's `following` attribute also names the route's origin and destination.

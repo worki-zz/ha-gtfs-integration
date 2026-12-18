@@ -119,6 +119,53 @@ async def test_at_station_sends_live_activity(
     }
 
 
+async def test_automatic_follow_shown_and_turned_off(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == 1
+    # Waiting at the station counts as following its route.
+    travel = hass.states.get("sensor.mav_travel_kristof")
+    assert travel is not None
+    assert travel.attributes["following_route"] == {
+        "origin": "Biatorbágy",
+        "destination": "Budapest-Kelenföld",
+    }
+
+    # Turned off by hand: cleared, and not followed any more ...
+    await hass.services.async_call(
+        "gtfs_commute",
+        "follow_route",
+        {"entity_id": ROUTE_SENSOR, "person": "person.kristof", "duration": 0},
+        blocking=True,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["message"] == "clear_notification"
+    sent = len(calls)
+    travel = hass.states.get("sensor.mav_travel_kristof")
+    assert travel is not None
+    assert travel.attributes["following_route"] is None
+    coordinator = config_entry.runtime_data
+    assert coordinator.notifier is not None
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == sent
+
+    # ... until the situation changes: away and back, it is on again.
+    _person(hass, 47.6, 18.5)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == sent + 1
+    assert calls[-1].data["message"] != "clear_notification"
+
+
 async def test_not_listed_person_gets_nothing(
     hass: HomeAssistant,
     feed_mock: AiohttpClientMocker,
@@ -212,6 +259,18 @@ async def test_on_train(
     assert data["data"]["progress"] == 2
     assert "Next stop" in data["message"]
     assert "Next stop: Budapest-Kelenföld" not in data["message"]
+    # On board counts as following the train; turned off, it stays off.
+    key = f"{departure.trip_id}|{departure.service_date}"
+    notifier = coordinator.notifier
+    assert notifier.following("person.kristof") == (route.subentry_id, key)
+    notifier.async_follow("person.kristof", route.subentry_id, None)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["message"] == "clear_notification"
+    assert notifier.following("person.kristof") is None
+    sent = len(calls)
+    notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == sent
 
     # Two minutes after the expected arrival the ride's notification ends ...
     freezer.move_to(departure.expected_arrival + timedelta(minutes=3))

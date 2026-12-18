@@ -125,6 +125,9 @@ class LiveNotifier:
         self.riding: set[str] = set()
         # person -> (station got off at, until): no waiting notification there.
         self.arrived: dict[str, tuple[str, datetime]] = {}
+        # person -> the automatic (location based) follow turned off by hand,
+        # as (route, train key or None); kept while that situation lasts.
+        self.muted: dict[str, tuple[str, str | None]] = {}
 
     @callback
     def async_start(self) -> CALLBACK_TYPE:
@@ -146,18 +149,59 @@ class LiveNotifier:
     def async_follow(
         self, person: str, route: str, until: datetime | None, train: str | None = None
     ) -> None:
-        """Send live notifications of a route (or one train) until then."""
+        """Send live notifications of a route (or one train) until then.
+
+        Stopping also turns off the automatic (location based) follow of the
+        moment, until the person's situation changes.
+        """
         if until is None or until <= dt_util.utcnow():
             self.follows.pop(person, None)
+            self.riding.discard(person)
+            auto = self.automatic(person, dt_util.utcnow())
+            if auto is not None:
+                self.muted[person] = auto
         else:
+            self.muted.pop(person, None)
             self.follows[person] = (route, until, train)
         # The Travel sensors show the followed train; this also runs async_update.
         self.coordinator.async_update_listeners()
 
     def following(self, person: str) -> tuple[str, str | None] | None:
-        """Return the route and train a person follows, if any."""
+        """Return the route and train a person follows, if any.
+
+        A follow started by hand wins; otherwise the automatic one (waiting at
+        or approaching the station, or on board), unless turned off.
+        """
         follow = self.follows.get(person)
-        return (follow[0], follow[2]) if follow else None
+        if follow:
+            return (follow[0], follow[2])
+        auto = self.automatic(person, dt_util.utcnow())
+        return None if auto is None or self.muted.get(person) == auto else auto
+
+    def automatic(self, person: str, now: datetime) -> tuple[str, str | None] | None:
+        """Return the location based follow (route, train key), muted or not."""
+        tracker = self.coordinator.tracker
+        travel = tracker.states.get(person) if tracker is not None else None
+        if travel is None:
+            return None
+        if travel.state == ON_TRAIN and travel.train:
+            if person in self.persons or person in self.riding:
+                return (travel.train.route, travel.train.key)
+            return None
+        if (
+            person in self.persons
+            and travel.state in (APPROACHING, AT_STATION)
+            and travel.route
+        ):
+            route = self._route(travel.route)
+            quiet = self.arrived.get(person)
+            if route is None or (
+                quiet is not None and now < quiet[1] and route.origin == quiet[0]
+            ):
+                # Just got off here: not the way back right away.
+                return None
+            return (travel.route, None)
+        return None
 
     def is_live(self, now: datetime) -> bool:
         """Return whether the realtime data is fresh."""
@@ -200,6 +244,11 @@ class LiveNotifier:
         travel = tracker.states.get(person) if tracker is not None else None
         live = self.is_live(now)
         notifying = person in self.persons
+        muted = self.muted.get(person)
+        if muted is not None and muted != self.automatic(person, now):
+            # The situation turned off by hand is over.
+            del self.muted[person]
+            muted = None
         if travel is not None and travel.state == ON_TRAIN and travel.train:
             if person in self.follows:
                 # A followed route ends when boarding; the ride is still shown.
@@ -208,7 +257,9 @@ class LiveNotifier:
             route = self._route(travel.train.route)
             if route is None or not (notifying or person in self.riding):
                 return None
-            return self._ride(person, route, travel.train.key, now, live)
+            ride = self._ride(person, route, travel.train.key, now, live)
+            # Turned off by hand: nothing shown (the arrival still counts).
+            return None if muted == (travel.train.route, travel.train.key) else ride
         self.riding.discard(person)
         follow = self.follows.get(person)
         if follow is not None and follow[2]:
@@ -232,6 +283,7 @@ class LiveNotifier:
             and travel is not None
             and travel.state in (APPROACHING, AT_STATION)
             and travel.route
+            and muted != (travel.route, None)
         ):
             route = self._route(travel.route)
             phase = STATION if travel.state == AT_STATION else WAY
@@ -422,6 +474,10 @@ class LiveNotifier:
             "follows": {
                 person: {"route": route, "until": until.isoformat(), "train": train}
                 for person, (route, until, train) in self.follows.items()
+            },
+            "muted": {
+                person: {"route": route, "train": train}
+                for person, (route, train) in self.muted.items()
             },
             "items": {
                 person: {"tag": memory.tag, "phase": memory.phase}
