@@ -95,11 +95,12 @@ def test_on_the_way_on_time_is_silent() -> None:
     assert plan(_way(), memory) == []
 
 
-def test_first_delay_silent_then_change_sounds() -> None:
+def test_delay_change_of_threshold_sounds() -> None:
     memory = Memory()
     plan(_way(), memory)
+    # On time -> +7: a change of at least the threshold sounds.
     item = _one(plan(_way(train=_late(7)), memory))
-    assert not item.sound
+    assert item.sound
     assert item.critical_text == "14:39"
     assert _text(item) == "14:39 at Biatorbágy · +7 min delay\nNext: 14:47"
     assert item.color == RED
@@ -112,6 +113,17 @@ def test_first_delay_silent_then_change_sounds() -> None:
     # Threshold option.
     item = _one(plan(_way(train=_late(11), delay_threshold=5), memory))
     assert not item.sound
+
+
+def test_first_delay_is_silent_and_back_to_on_time_sounds() -> None:
+    memory = Memory()
+    # The first value seen is the silent baseline.
+    assert not _one(plan(_way(train=_late(7)), memory)).sound
+    # Back to on time (-7) sounds, a +1 change does not.
+    assert _one(plan(_way(), memory)).sound
+    assert not _one(plan(_way(train=_late(1)), memory)).sound
+    # Late again by 2 compared with on time: sounds.
+    assert _one(plan(_way(train=_late(2)), memory)).sound
 
 
 def test_no_live_data() -> None:
