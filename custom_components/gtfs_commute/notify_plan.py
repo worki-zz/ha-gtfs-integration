@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 import hashlib
 import html
+import itertools
 import json
 import re
 from typing import Any
@@ -419,7 +420,7 @@ def _ride(situation: Situation, memory: Memory, tag: str) -> Notification:
         time=_hhmm(ride.arrival),
         status_line=bool(first),
         progress_stops=tuple(
-            minute for minute in ride.stops if 0 < minute < ride.progress_max
+            sorted({minute for minute in ride.stops if 0 < minute < ride.progress_max})
         ),
         time_place=f" at {situation.destination}",
         time_color=None if not situation.live else (RED if late else GREEN),
@@ -462,21 +463,23 @@ def _html(item: Notification) -> str:
 
 
 def _progress_style(item: Notification) -> dict[str, Any]:
-    """Android 16 progress style: status colour, a point per stop, a train.
+    """Android 16 progress style: a plain bar broken at each stop in between.
 
-    Ignored by Companion apps without progress style support, which then show
-    the plain bar.
+    One segment per section between stops; with live data in the status
+    colour (green / red; the part still ahead is faded by Android), without
+    it in the default colour. No icons. Ignored by Companion apps without
+    progress style support, which then show the plain bar.
     """
     assert item.progress is not None
     total = item.progress[1]
-    return {
-        "progress_segments": json.dumps([{"length": total, "color": item.color}]),
-        "progress_points": json.dumps(
-            [{"position": minute} for minute in item.progress_stops]
-        ),
-        "progress_tracker_icon": "mdi:train",
-        "progress_tracker_color": item.color,
-    }
+    edges = [0, *item.progress_stops, total]
+    segments: list[dict[str, Any]] = []
+    for start, end in itertools.pairwise(edges):
+        segment: dict[str, Any] = {"length": end - start}
+        if item.time_color:
+            segment["color"] = item.color
+        segments.append(segment)
+    return {"progress_segments": json.dumps(segments)}
 
 
 def payload(

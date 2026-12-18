@@ -297,13 +297,20 @@ def test_payload_per_os() -> None:
 
 
 def test_ride_progress_style_on_android() -> None:
-    item = _one(plan(_ride(stops=(0, 6, 13, 26, 30)), Memory()))
+    item = _one(plan(_ride(stops=(0, 6, 6, 13, 26, 30)), Memory()))
     data = payload(item, android=True)["data"]
     assert data["progress"] == 8
     assert data["progress_max"] == 26
-    assert json.loads(data["progress_segments"]) == [{"length": 26, "color": GREEN}]
-    # Only the stops strictly between departure and arrival.
-    assert json.loads(data["progress_points"]) == [{"position": 6}, {"position": 13}]
-    assert data["progress_tracker_icon"] == "mdi:train"
-    assert data["progress_tracker_color"] == GREEN
-    assert "progress_points" not in payload(item, android=False)["data"]
+    # A segment per section between the stops in between, in the status colour.
+    assert json.loads(data["progress_segments"]) == [
+        {"length": 6, "color": GREEN},
+        {"length": 7, "color": GREEN},
+        {"length": 13, "color": GREEN},
+    ]
+    assert "progress_points" not in data
+    assert "progress_tracker_icon" not in data
+    assert "progress_segments" not in payload(item, android=False)["data"]
+    # Without live data: no colour.
+    stale = _one(plan(replace(_ride(stops=(10,)), live=False), Memory()))
+    segments = json.loads(payload(stale, android=True)["data"]["progress_segments"])
+    assert segments == [{"length": 10}, {"length": 16}]
