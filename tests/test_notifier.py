@@ -280,7 +280,11 @@ async def test_get_train_and_follow_it(
     assert result["following"] == "train"
     travel = hass.states.get("sensor.mav_travel_kristof")
     assert travel is not None
-    assert travel.attributes["following"] == train
+    assert travel.attributes["following"] == {
+        **train,
+        "origin": "Biatorbágy",
+        "destination": "Budapest-Kelenföld",
+    }
     assert travel.attributes["following_route"] is None
 
     # Once it left: shown as if on board, wherever the person is.

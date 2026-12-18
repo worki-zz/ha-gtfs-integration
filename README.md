@@ -177,7 +177,9 @@ With several routes, tap the icon for the next route, or the title for the list.
 With `follow_location` the card shows the route of the person's **Travel**
 sensor (approaching, at the station or on a train), otherwise the route whose
 origin station is the nearest to the person (the first route without a
-position); a route chosen by hand stays until the travel state changes, the
+position). While the person follows a station (the bell) or a train, the
+card shows that route instead, wherever the person is (on a train, the
+train's route still wins); a route chosen by hand stays until the travel state changes, the
 reset button or a reload. On a train, its row is highlighted with
 *On board · <arrival station> at <time>*. A card with `entity:` (before 0.5)
 still works as a single route.

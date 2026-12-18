@@ -336,13 +336,20 @@ class TravelSensor(_FeedSensor):
         return {"origin": route.origin, "destination": route.destination}
 
     def _following(self) -> dict[str, str] | None:
-        """Return the train the person follows (trip_id, service_date)."""
+        """Return the train the person follows (trip_id, service_date, route)."""
         notifier = self.coordinator.notifier
         follow = notifier.following(self._person) if notifier is not None else None
         if follow is None or follow[1] is None:
             return None
         trip_id, service_date = follow[1].split("|", 1)
-        return {"trip_id": trip_id, "service_date": service_date}
+        result = {"trip_id": trip_id, "service_date": service_date}
+        route = next(
+            (r for r in self.coordinator.routes if r.subentry_id == follow[0]), None
+        )
+        if route is not None:
+            result["origin"] = route.origin
+            result["destination"] = route.destination
+        return result
 
 
 def _iso(value: datetime | None) -> str | None:
