@@ -361,12 +361,12 @@ def _waiting(situation: Situation, memory: Memory, tag: str) -> Notification:
     delay = _delay_part(train.delay) if late else ()
     # The platform itself is on the first line after the place ("(Pl 7)").
     changed_platform = bool(train.platform and train.platform_changed)
-    first: Line = (
-        (("Platform changed", CHANGED), *(((" · ", None), *delay) if delay else ()))
-        if changed_platform
-        else delay
+    first: Line = delay
+    # A changed platform also gets a line of its own, before "Next".
+    changed_line: Line = (
+        ((f"Platform changed: {train.platform}", CHANGED),) if changed_platform else ()
     )
-    lines = _lines(first, next_line)
+    lines = _lines(first, changed_line, next_line)
 
     changed = memory.changed_until is not None and now < memory.changed_until
     showing_short = memory.short_until is not None and now < memory.short_until
