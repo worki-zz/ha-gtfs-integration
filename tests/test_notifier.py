@@ -19,7 +19,12 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.gtfs_commute.diagnostics import (
     async_get_config_entry_diagnostics,
 )
-from custom_components.gtfs_commute.travel import ON_TRAIN, Train, TravelState
+from custom_components.gtfs_commute.travel import (
+    AT_STATION,
+    ON_TRAIN,
+    Train,
+    TravelState,
+)
 
 from .conftest import FEED_TIME
 
@@ -207,6 +212,22 @@ async def test_on_train(
     assert data["data"]["progress"] == 2
     assert "Next stop" in data["message"]
     assert "Next stop: Budapest-Kelenföld" not in data["message"]
+
+    # A minute after the expected arrival the ride's notification ends ...
+    freezer.move_to(departure.expected_arrival + timedelta(minutes=2))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["message"] == "clear_notification"
+    sent = len(calls)
+    # ... and at the station got off at, the way back does not start.
+    back = next(r for r in coordinator.routes if r.origin == "Budapest-Kelenföld")
+    coordinator.tracker.states["person.kristof"] = TravelState(
+        state=AT_STATION, route=back.subentry_id
+    )
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == sent
 
 
 async def test_get_train_and_follow_it(

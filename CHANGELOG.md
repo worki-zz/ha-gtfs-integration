@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Live notifications end a minute after the train's expected arrival (before: when the phone reached the destination or 10 minutes later), also for a followed train, whose following then stops. For 15 minutes after getting off, no waiting notification starts at that station (the way back), unless the route is followed with the bell.
 - Live Activities on iOS: the ride sends its progress (time since departure / whole ride) and, with live data, a green / red `progress_bar_color`; newer Companion apps show it as a bar under the message, the time stays in the island.
 - Live notifications on the train: no "Next stop" once the next stop is where you get off (it is already on the first line).
 - Live notifications on Android 16: the ride's progress bar uses the progress style of newer Companion apps: a plain bar broken at each stop in between, the travelled part green / red with live data. No icons. Older apps ignore it and show the plain bar.

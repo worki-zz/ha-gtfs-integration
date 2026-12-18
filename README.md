@@ -117,7 +117,7 @@ platform change, a cancellation at the station, and on arriving at the
 station once the platform is known. The next train of the same line updates
 the item in place; a train is given up **Missed train after** minutes (2 by
 default) after it left. Boarding replaces the item with the train's; it is
-removed on arrival or on leaving the area. A tap opens the feed's
+removed a minute after the train's expected arrival or on leaving the area; for 15 minutes after that no waiting notification starts at the station you got off at. A tap opens the feed's
 **Notification opens** dashboard path.
 
 The first line is the time, where it applies and the status (delay,

@@ -43,6 +43,11 @@ WAIT_AFTER = timedelta(hours=6)
 # The train a person is on is looked for this far back and ahead.
 RIDE_BEFORE = timedelta(hours=6)
 RIDE_AFTER = timedelta(hours=1)
+# The ride's notification ends this long after the train's expected arrival.
+ARRIVED_AFTER = timedelta(minutes=1)
+# After getting off, no waiting notification at that station for this long
+# (unless the route is followed with the bell).
+ARRIVAL_QUIET = timedelta(minutes=15)
 
 
 @dataclass(slots=True, frozen=True)
@@ -118,6 +123,8 @@ class LiveNotifier:
         self.follows: dict[str, tuple[str, datetime, str | None]] = {}
         # Followed people who boarded: their ride is shown to the end.
         self.riding: set[str] = set()
+        # person -> (station got off at, until): no waiting notification there.
+        self.arrived: dict[str, tuple[str, datetime]] = {}
 
     @callback
     def async_start(self) -> CALLBACK_TYPE:
@@ -213,7 +220,13 @@ class LiveNotifier:
                 return None
             if self._before_departure(route, follow[2], now, live):
                 return self._waiting(person, route, STATION, now, live, memory)
-            return self._ride(person, route, follow[2], now, live)
+            ride = self._ride(person, route, follow[2], now, live)
+            if ride is None:
+                # The followed train arrived: following ends.
+                del self.follows[person]
+                # The Travel sensors drop the followed train (not re-entrant).
+                self.hass.loop.call_soon(self.coordinator.async_update_listeners)
+            return ride
         if (
             notifying
             and travel is not None
@@ -222,6 +235,15 @@ class LiveNotifier:
         ):
             route = self._route(travel.route)
             phase = STATION if travel.state == AT_STATION else WAY
+            quiet = self.arrived.get(person)
+            if (
+                route is not None
+                and quiet is not None
+                and now < quiet[1]
+                and route.origin == quiet[0]
+            ):
+                # Just got off here: not the way back right away.
+                return None
         elif person in self.follows:
             route = self._route(self.follows[person][0])
             phase = WAY
@@ -346,6 +368,10 @@ class LiveNotifier:
         )
         leaves = departure.expected_departure if live else departure.scheduled_departure
         arrives = departure.expected_arrival if live else departure.scheduled_arrival
+        if now > arrives + ARRIVED_AFTER:
+            # Arrived: the notification ends; no "arrived" state.
+            self.arrived[person] = (route.destination, arrives + ARRIVAL_QUIET)
+            return None
         # Only a stop in between: the destination is already on the first line.
         next_stop = next((name for name, time in calls[:-1] if time > now), None)
         return replace(
