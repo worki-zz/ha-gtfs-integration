@@ -309,8 +309,12 @@ def test_ride_progress_style_on_android() -> None:
     ]
     assert "progress_points" not in data
     assert "progress_tracker_icon" not in data
-    assert "progress_segments" not in payload(item, android=False)["data"]
+    ios = payload(item, android=False)["data"]
+    assert "progress_segments" not in ios
+    assert (ios["progress"], ios["progress_max"]) == (8, 26)
+    assert ios["progress_bar_color"] == GREEN
     # Without live data: no colour.
     stale = _one(plan(replace(_ride(stops=(10,)), live=False), Memory()))
     segments = json.loads(payload(stale, android=True)["data"]["progress_segments"])
     assert segments == [{"length": 10}, {"length": 16}]
+    assert "progress_bar_color" not in payload(stale, android=False)["data"]

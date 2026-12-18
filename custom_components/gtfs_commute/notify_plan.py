@@ -514,6 +514,12 @@ def payload(
             "silent": not item.sound,
             "relevance_score": item.relevance,
         }
+        if item.progress is not None:
+            # Newer Companion apps show the bar under the message; the time
+            # (critical_text) keeps its place in the island.
+            data["progress"], data["progress_max"] = item.progress
+            if item.time_color:
+                data["progress_bar_color"] = item.color
         if url:
             data["url"] = url
         message = _text(item.lines)
