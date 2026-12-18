@@ -329,12 +329,25 @@ def test_ride_progress_style_on_android() -> None:
 
 def test_platform_after_the_place_on_the_way() -> None:
     train = replace(S12, platform="7", platform_changed=True)
+    # On the way: the platform plainly, nothing about the change.
     item = _one(plan(_way(train=train), Memory()))
+    assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nNext: 14:47"
+    assert payload(item, android=True)["message"] == (
+        '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy (Pl 7)<br>Next: 14:47'
+    )
+    # At the station: amber, and a line of its own.
+    item = _one(plan(_way(phase=STATION, train=train), Memory(phase=STATION)))
     assert _text(item) == "14:32 at Biatorbágy (Pl 7)\nPlatform changed: 7\nNext: 14:47"
-    assert not item.sound
     android = payload(item, android=True)["message"]
     assert android.startswith(
         '<b><font color="#4CAF50">14:32</font></b> at Biatorbágy '
         '(<b><font color="#FFC107">Pl 7</font></b>)<br>'
         '<b><font color="#FFC107">Platform changed: 7</font></b><br>Next: 14:47'
     )
+
+
+def test_waiting_delay_drop_sounds() -> None:
+    memory = Memory()
+    plan(_way(train=_late(8)), memory)
+    item = _one(plan(_way(train=_late(3)), memory))
+    assert item.sound
