@@ -271,7 +271,7 @@ class GtfsCommuteTrainDialog extends LitElement {
     const cancelled = train.departure.cancelled;
     const live = this._live() && !cancelled;
     const stop = item.stop;
-    const delay = live ? ((item.index === train.alight ? arrivalDelay(stop) : stop.delay) ?? 0) : 0;
+    const delay = live ? ((item.index > train.board ? arrivalDelay(stop) : stop.delay) ?? 0) : 0;
     const timeClass =
       item.passed || stop.skipped
         ? "passed"

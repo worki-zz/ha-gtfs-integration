@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Train details: every stop after the boarding stop shows the train's arrival time and arrival delay there (stops up to and including boarding show the departure).
 - Card: a departed train has no "Departed" note under it; it is shown in grey only.
 
 ## 0.8.9

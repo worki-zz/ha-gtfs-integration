@@ -103,8 +103,8 @@ export function trainItems(
     kind: "stop",
     index,
     stop: stops[index],
-    // Where the person gets off: when the train arrives there.
-    time: stopTime(stops[index], live && !cancelled, index === alight),
+    // After boarding: when the train arrives (where one could get off).
+    time: stopTime(stops[index], live && !cancelled, index > board),
     key: index === board || index === alight,
     passed: travelled(index),
     trainHere: index === position && index < lastIndex,
