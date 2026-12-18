@@ -112,7 +112,7 @@ Only the expected times are shown, never the scheduled ones (except with
 *No live data*, when the realtime data is older than the normal interval plus
 a minute). The icon is green on time, red late, amber after a platform change.
 A sound plays when the delay changes by at least the route's **Delay change
-that sounds** (2 minutes by default; the first delay is silent), on a
+that sounds** (2 minutes by default; the first delay is silent; on the train only a delay growing by 10 minutes sounds), on a
 platform change, a cancellation at the station, and on arriving at the
 station once the platform is known. The next train of the same line updates
 the item in place; a train is given up **Missed train after** minutes (2 by
