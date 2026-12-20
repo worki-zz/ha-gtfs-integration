@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.16
 
 - On a train follows the train's real track (the feed's `shapes.txt`, kept for each route from its origin to its destination; else the line through the stops). Leaving the station counts as taking a train only 300 m along its track and within 500 m of it, so setting off the other way (Kelenföld towards Déli) is no longer a train. For 5 minutes after leaving the station every position is checked (meanwhile still at the station), so one bad position no longer loses the train.
 - On a train ends when you are more than 500 m off the train's track (got off, or another way), not only at the arrival.

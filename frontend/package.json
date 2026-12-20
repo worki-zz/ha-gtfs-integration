@@ -1,7 +1,7 @@
 {
   "name": "gtfs-commute-frontend",
   "private": true,
-  "version": "0.8.15",
+  "version": "0.8.16",
   "description": "Dashboard card of the GTFS Commute integration",
   "type": "module",
   "scripts": {
