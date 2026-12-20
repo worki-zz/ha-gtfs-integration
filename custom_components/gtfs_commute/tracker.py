@@ -135,22 +135,36 @@ class TravelTracker:
                 departure=departure.expected_departure,
                 arrival=departure.expected_arrival,
                 cancelled=departure.cancelled,
-                path=self._path(departure),
+                path=self._path(route, departure),
             )
             for departure in self.coordinator.departures_window(
                 route, TRAIN_WINDOW, TRAIN_WINDOW
             )
         ]
 
-    def _path(self, departure: Departure) -> tuple[tuple[float, float], ...]:
-        """Return the locations of a train's stops from origin to destination."""
+    def _path(
+        self, route: str, departure: Departure
+    ) -> tuple[tuple[float, float], ...]:
+        """Return a train's track from origin to destination.
+
+        Its shape (shapes.txt) if the feed has one, otherwise the line
+        through its stops.
+        """
         timetable = self.coordinator.state.timetable
         if not timetable:
             return ()
         trip = timetable["trips"].get(departure.trip_id)
-        locations = timetable.get("locations", {})
         if trip is None:
             return ()
+        config = next(
+            (r for r in self.coordinator.routes if r.subentry_id == route), None
+        )
+        stored = timetable["routes"].get(config.key) if config is not None else None
+        shape = trip.get("shape")
+        track = stored["tracks"].get(shape) if stored and shape else None
+        if track:
+            return tuple((point[0], point[1]) for point in track)
+        locations = timetable.get("locations", {})
         path = []
         for stop in trip["stops"]:
             if not (

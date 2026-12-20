@@ -13,6 +13,7 @@ from custom_components.gtfs_commute.static import (
     parse_time,
     route_key,
 )
+from custom_components.gtfs_commute.travel import distance
 
 from .conftest import ROUTES, STATIC_ZIP
 
@@ -35,6 +36,25 @@ def test_station_locations() -> None:
     assert locations["Budapest-Kelenföld"] == [47.464444, 19.02]
     # Every station of a kept trip, not only the route's ends.
     assert len(locations) > 3
+
+
+def test_tracks_from_origin_to_destination() -> None:
+    timetable = extract_timetable(STATIC_ZIP, ROUTES)
+    locations = timetable["locations"]
+    route = timetable["routes"][route_key("Budapest-Kelenföld", "Biatorbágy")]
+    assert route["tracks"]
+    for trip_id, _origin, _destination in route["trips"]:
+        shape = timetable["trips"][trip_id]["shape"]
+        assert shape in route["tracks"]
+    for track in route["tracks"].values():
+        kel, bia = locations["Budapest-Kelenföld"], locations["Biatorbágy"]
+        first, last = track[0], track[-1]
+        assert distance((first[0], first[1]), (kel[0], kel[1])) < 300
+        assert distance((last[0], last[1]), (bia[0], bia[1])) < 300
+        # Only this route's part: nothing towards Déli, east of Kelenföld.
+        assert all(point[1] <= 19.025 for point in track)
+        # Thinned, but follows the curves (more than the 3 stops between).
+        assert 20 < len(track) < 300
 
 
 def test_trip_details() -> None:

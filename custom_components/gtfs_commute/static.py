@@ -15,7 +15,11 @@ import io
 from typing import Any, TypedDict
 import zipfile
 
-TIMETABLE_FORMAT = 3
+from .travel import distance
+
+TIMETABLE_FORMAT = 4
+# Points of a stored track are at least this far apart (metres).
+TRACK_STEP = 100.0
 
 
 class StaticFeedError(Exception):
@@ -33,6 +37,7 @@ class TripInfo(TypedDict):
     headsign: str
     # [stop_sequence, station name, arrival seconds, departure seconds, station id]
     stops: list[list[Any]]
+    shape: str | None  # its track in the route's ``tracks``
 
 
 class RouteTrips(TypedDict):
@@ -43,6 +48,8 @@ class RouteTrips(TypedDict):
     origin_found: bool
     destination_found: bool
     trips: list[list[Any]]
+    # shape id -> [[latitude, longitude], ...] from origin to destination.
+    tracks: dict[str, list[list[float]]]
 
 
 class Timetable(TypedDict):
@@ -257,6 +264,7 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
                 [seq, station_name.get(station, station), arrival, departure, station]
                 for seq, station, arrival, departure in trip_calls
             ],
+            "shape": row.get("shape_id") or None,
         }
     for found in route_trips.values():
         found[:] = [t for t in found if t[0] in trips]
@@ -270,6 +278,22 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
                 locations[name] = location[station]
 
     services = _service_dates(archive, {t["service_id"] for t in trips.values()})
+
+    # Tracks: each route's part of its trips' shapes, origin to destination.
+    shapes = _shapes(archive, {t["shape"] for t in trips.values() if t["shape"]})
+    tracks: dict[str, dict[str, list[list[float]]]] = {key: {} for key in wanted}
+    for key, found in route_trips.items():
+        for trip_id, origin_index, destination_index in found:
+            trip = trips[trip_id]
+            shape = trip["shape"]
+            if shape is None or shape not in shapes or shape in tracks[key]:
+                continue
+            start = location.get(trip["stops"][origin_index][4])
+            end = location.get(trip["stops"][destination_index][4])
+            if start and end:
+                track = _cut(shapes[shape], start, end)
+                if track:
+                    tracks[key][shape] = track
 
     platforms = {
         stop_id: code
@@ -294,12 +318,60 @@ def _extract(archive: zipfile.ZipFile, routes: list[tuple[str, str]]) -> Timetab
                 "origin_found": bool(wanted[key][0]),
                 "destination_found": bool(wanted[key][1]),
                 "trips": route_trips[key],
+                "tracks": tracks[key],
             }
             for (origin, destination), key in (
                 ((o, d), route_key(o, d)) for o, d in routes
             )
         },
     }
+
+
+def _shapes(
+    archive: zipfile.ZipFile, wanted: set[str]
+) -> dict[str, list[tuple[float, float]]]:
+    """Return the points of the wanted shapes (shapes.txt), in order."""
+    points: dict[str, list[tuple[int, float, float]]] = {}
+    for row in _rows(archive, "shapes.txt"):
+        shape = row["shape_id"]
+        if shape not in wanted:
+            continue
+        try:
+            point = (
+                int(row["shape_pt_sequence"]),
+                float(row["shape_pt_lat"]),
+                float(row["shape_pt_lon"]),
+            )
+        except KeyError, ValueError:
+            continue
+        points.setdefault(shape, []).append(point)
+    return {
+        shape: [(lat, lon) for _seq, lat, lon in sorted(found)]
+        for shape, found in points.items()
+    }
+
+
+def _cut(
+    points: list[tuple[float, float]], origin: list[float], destination: list[float]
+) -> list[list[float]]:
+    """Return the part of a shape from the origin to the destination.
+
+    Thinned to points ``TRACK_STEP`` apart; empty if it does not run there.
+    """
+    if len(points) < 2:
+        return []
+    start = (origin[0], origin[1])
+    end = (destination[0], destination[1])
+    first = min(range(len(points)), key=lambda i: distance(points[i], start))
+    last = min(range(first, len(points)), key=lambda i: distance(points[i], end))
+    if last <= first:
+        return []
+    track = [points[first]]
+    for point in points[first + 1 : last]:
+        if distance(track[-1], point) >= TRACK_STEP:
+            track.append(point)
+    track.append(points[last])
+    return [[round(lat, 5), round(lon, 5)] for lat, lon in track]
 
 
 def _point(row: dict[str, str]) -> list[float] | None:

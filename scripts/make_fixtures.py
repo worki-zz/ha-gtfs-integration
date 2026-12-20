@@ -18,6 +18,8 @@ import zipfile
 from google.transit import gtfs_realtime_pb2
 
 STATIONS = {"Biatorbágy", "Budapest-Kelenföld", "Budapest-Déli"}
+# Shape points are kept only around the stations (keeps the fixture small).
+SHAPE_BOX = ((47.40, 18.75), (47.55, 19.10))
 OUT = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 KEEP_FILES = (
     "agency.txt",
@@ -28,6 +30,7 @@ KEEP_FILES = (
     "stop_times.txt",
     "calendar.txt",
     "calendar_dates.txt",
+    "shapes.txt",
 )
 
 
@@ -45,6 +48,12 @@ def _write(fields: list[str], rows: list[dict[str, str]]) -> str:
     writer.writeheader()
     writer.writerows(rows)
     return buffer.getvalue()
+
+
+def _in_box(row: dict[str, str]) -> bool:
+    (south, west), (north, east) = SHAPE_BOX
+    lat, lon = float(row["shape_pt_lat"]), float(row["shape_pt_lon"])
+    return south <= lat <= north and west <= lon <= east
 
 
 def main() -> None:
@@ -73,6 +82,7 @@ def main() -> None:
     parents = {row["parent_station"] for row in stops if row["stop_id"] in used_stops}
     services = {row["service_id"] for row in trips}
     routes = {row["route_id"] for row in trips}
+    shapes = {row["shape_id"] for row in trips}
     keep = {
         "agency.txt": tables["agency.txt"][1],
         "feed_info.txt": tables["feed_info.txt"][1],
@@ -91,6 +101,9 @@ def main() -> None:
         ],
         "calendar_dates.txt": [
             r for r in tables["calendar_dates.txt"][1] if r["service_id"] in services
+        ],
+        "shapes.txt": [
+            r for r in tables["shapes.txt"][1] if r["shape_id"] in shapes and _in_box(r)
         ],
     }
     OUT.mkdir(parents=True, exist_ok=True)

@@ -23,8 +23,11 @@ from custom_components.gtfs_commute.diagnostics import (
 from custom_components.gtfs_commute.travel import (
     AT_STATION,
     ON_TRAIN,
+    Position,
     Train,
     TravelState,
+    distance,
+    step,
 )
 
 from .conftest import FEED_TIME
@@ -585,6 +588,44 @@ async def test_trains_know_their_track(
     assert coordinator.tracker is not None
     train = coordinator.tracker.trains(route.subentry_id)[0]
     locations = coordinator.state.timetable["locations"]
-    assert len(train.path) > 2
-    assert list(train.path[0]) == locations["Biatorbágy"][:2]
-    assert list(train.path[-1]) == locations["Budapest-Kelenföld"][:2]
+    # The shape's part between the two stations.
+    assert len(train.path) > 20
+    start, end = locations["Biatorbágy"], locations["Budapest-Kelenföld"]
+    assert distance(train.path[0], (start[0], start[1])) < 300
+    assert distance(train.path[-1], (end[0], end[1])) < 300
+
+
+async def test_towards_deli_is_not_the_train_to_biatorbagy(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The field test: leaving Kelenföld for Déli as a Biatorbágy train left."""
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    tracker = coordinator.tracker
+    assert tracker is not None
+    back = next(r for r in coordinator.routes if r.origin == "Budapest-Kelenföld")
+    train = tracker.trains(back.subentry_id)[0]
+    zones = tracker.zones()
+    kel = coordinator.state.timetable["locations"]["Budapest-Kelenföld"]
+
+    def at(lat: float, lon: float, minutes: float) -> Position:
+        when = train.departure + timedelta(minutes=minutes)
+        return Position(lat, lon, 20, when)
+
+    def trains(_route: str) -> list[Train]:
+        return [train]
+
+    start = step(TravelState(), at(kel[0], kel[1], -3), zones, trains)
+    assert start.state == AT_STATION
+    # 1 km towards Déli (north-east): not on the Biatorbágy train.
+    state = step(start, at(kel[0] + 0.007, kel[1] + 0.008, 1), zones, trains)
+    assert state.state == AT_STATION  # still looked for a while
+    state = step(state, at(kel[0] + 0.02, kel[1] + 0.015, 4), zones, trains)
+    assert state.state != ON_TRAIN
+    # On its track, 1.5 km along: on the train.
+    point = next(p for p in train.path if distance(p, (kel[0], kel[1])) > 1500)
+    state = step(start, at(point[0], point[1], 2), zones, trains)
+    assert state.state == ON_TRAIN

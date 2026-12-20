@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- On a train: leaving the station counts as taking a train only at least 300 m along its track (the line through its stops), so walking off the other way is no longer a train.
-- On a train ends when you are more than 1 km off the train's track (got off, or another way), not only at the arrival.
+- On a train follows the train's real track (the feed's `shapes.txt`, kept for each route from its origin to its destination; else the line through the stops). Leaving the station counts as taking a train only 300 m along its track and within 500 m of it, so setting off the other way (Kelenföld towards Déli) is no longer a train. For 5 minutes after leaving the station every position is checked (meanwhile still at the station), so one bad position no longer loses the train.
+- On a train ends when you are more than 500 m off the train's track (got off, or another way), not only at the arrival.
+- The timetable is extracted again from the stored ZIP once after the update (no download).
 - Arrival: on a train lasts until the expected arrival even inside the arrival station's radius, then ends there (also without a new position). From then on no waiting notification starts at that station for 15 minutes, so the ride and the way back no longer show together.
 - A live notification left on the phone by a restart or reload is cleared.
 - Android: every live notification gets its own group. Android 16 bundles ungrouped notifications of an app, and then clearing one often left it on the phone, so the ride and the waiting notification could show at the same time.

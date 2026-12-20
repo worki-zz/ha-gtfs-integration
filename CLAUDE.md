@@ -17,7 +17,7 @@ build; release every phase as soon as it can be tested.
 | `const.py` | Constants and defaults |
 | `providers.py` | Provider presets (addresses, key header, request spacing, ZIP limit) |
 | `client.py` | `FeedClient`: every request of one key goes through a `Pacer` (kept in `hass.data`, so it survives reloads) |
-| `static.py` | Pure: extracts the configured routes' trips from the GTFS ZIP into a small `Timetable` dict (no database) |
+| `static.py` | Pure: extracts the configured routes' trips from the GTFS ZIP into a small `Timetable` dict (no database), with each route's track (`shapes.txt` cut origin → destination) |
 | `realtime.py` | Pure: parses trip updates; `estimate_call` gives the delay at one stop (exact or propagated) |
 | `departures.py` | Pure: `TimetableIndex.departures` matches timetable and realtime per trip and service day; `train_calls` gives every stop of a train |
 | `history.py` | Pure: 24 h realtime history of departures, platform statistics (usual platform), a route's average delay |

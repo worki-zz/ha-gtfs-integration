@@ -115,15 +115,30 @@ def test_on_train_ends_after_arrival_time() -> None:
 
 
 def test_leaving_the_other_way_is_not_a_train() -> None:
+    # Looked for 5 minutes after leaving (still at the station), then idle.
     state = _run(_at(0, 8), _at(0, 12, west=0.02))
+    assert state.state == AT_STATION
+    assert state.left_at == T0 + timedelta(minutes=12)
+    state = step(state, _at(0, 18, west=0.025), [ZONE], lambda _r: [TRAIN])
     assert state.state == IDLE
+
+
+def test_train_found_after_a_bad_position() -> None:
+    # The first position after leaving is off; the next one is on the track.
+    state = _run(_at(0, 8), _at(0, 11, west=0.008), _at(0.15, 12))
+    assert state.state == ON_TRAIN
+
+
+def test_far_jump_after_leaving_is_not_held() -> None:
+    far = Position(47.6, 18.5, 20, T0 + timedelta(minutes=12))
+    assert _run(_at(0, 8), far).state == IDLE
 
 
 def test_leaving_without_a_train() -> None:
     late = Train(
         "t2|20261216", "bia_kel", T0 + timedelta(hours=1), T0 + timedelta(hours=2)
     )
-    state = _run(_at(0, 8), _at(0.15, 12), trains=[late])
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.3, 18), trains=[late])
     assert state.state == IDLE
 
 
@@ -131,7 +146,7 @@ def test_cancelled_train_is_not_taken() -> None:
     cancelled = Train(
         "t1|20261216", "bia_kel", TRAIN.departure, TRAIN.arrival, cancelled=True
     )
-    state = _run(_at(0, 8), _at(0.15, 12), trains=[cancelled])
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.3, 18), trains=[cancelled])
     assert state.state == IDLE
 
 
@@ -217,8 +232,8 @@ async def test_travel_sensor_and_fast_refresh(
     assert hass.states.get(switch).state == "on"  # type: ignore[union-attr]
 
 
-# The track through a stop between Biatorbágy and Kelenföld (a bit north).
-MID = (47.49, 18.93)
+# The track through a point between Biatorbágy and Kelenföld (a bit north).
+MID = (47.475, 18.93)
 ON_TRACK = Train(
     "t1|20261216",
     "bia_kel",
@@ -247,8 +262,8 @@ def test_boarding_without_track_needs_300_m_closer() -> None:
 def test_leaving_the_track_ends_the_train() -> None:
     state = _run(_at(0, 8), _at(0.15, 12), trains=[ON_TRACK])
     assert state.state == ON_TRAIN
-    # 600 m north of the straight line is still near the track (MID is north).
-    near = Position(MID[0], MID[1] - 0.01, 20, T0 + timedelta(minutes=18))
+    # Beside the track, 300 m off it: still on the train.
+    near = Position(MID[0] + 0.0027, MID[1], 20, T0 + timedelta(minutes=18))
     state = step(state, near, [ZONE], lambda _r: [ON_TRACK])
     assert state.state == ON_TRAIN
     # 3 km off the track: not on it.

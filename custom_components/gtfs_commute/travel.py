@@ -36,8 +36,11 @@ LEAVE_WINDOW = timedelta(minutes=3)
 ARRIVAL_GRACE = timedelta(minutes=15)
 # Leaving a station counts as taking a train only this far along its track.
 BOARD_STEP = 300.0
-# On a train only this close to its track (the line through its stops).
-CORRIDOR = 1000.0
+# On a train only this close to its track.
+CORRIDOR = 500.0
+# After leaving a station, taking a train is looked for this long (the
+# person counts as still at the station meanwhile).
+LEAVING = timedelta(minutes=5)
 
 
 @dataclass(slots=True, frozen=True)
@@ -90,6 +93,7 @@ class TravelState:
     # Internal
     last: Position | None = None
     at_station_seen: datetime | None = None
+    left_at: datetime | None = None  # left the station's radius then
     closest: float | None = None
     closer_at: datetime | None = None
 
@@ -207,10 +211,25 @@ def _place(
             now,
         )
 
-    # Just left a station: on a train if one left then and we head its way.
+    # Just left a station: on a train if one left then and we are on its
+    # track; looked for a few minutes, meanwhile still at the station.
     if prev.state == AT_STATION and prev.route in by_route:
         zone = by_route[prev.route]
         train = _train_taken(prev, position, zone, trains(zone.route))
+        left_at = prev.left_at or now
+        away = distance(here, zone.origin) if zone.origin is not None else None
+        if (
+            train is None
+            and away is not None
+            and away <= zone.approach_radius
+            and now - left_at <= LEAVING
+        ):
+            return replace(
+                prev,
+                distance=away,
+                last=position,
+                left_at=left_at,
+            )
         if train is not None:
             return _changed(
                 prev,
