@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Android: every live notification gets its own group. Android 16 bundles ungrouped notifications of an app, and then clearing one often left it on the phone, so the ride and the waiting notification could show at the same time.
+
 ## 0.8.15
 
 - The notification's short status shows the platform on the way to the station too (*21:33 │ 10*), not only at the station.
