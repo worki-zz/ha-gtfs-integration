@@ -513,3 +513,78 @@ async def test_ride_follows_a_growing_delay(
     assert state.state == ON_TRAIN
     assert state.train is not None
     assert state.train.arrival == first.expected_arrival
+
+
+async def test_no_way_back_right_after_getting_off(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    there = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    back = next(r for r in coordinator.routes if r.origin == "Budapest-Kelenföld")
+    assert coordinator.tracker is not None
+    assert coordinator.notifier is not None
+    # Got off at Kelenföld (by location): the way back waits 15 minutes.
+    now = dt_util.utcnow()
+    coordinator.tracker.states["person.kristof"] = TravelState(
+        state=AT_STATION, route=back.subentry_id, arrived=(there.subentry_id, now)
+    )
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls == []
+    freezer.move_to(now + timedelta(minutes=16))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["data"]["live_update"] is True
+
+
+async def test_shown_before_restart_is_cleared(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coordinator = config_entry.runtime_data
+    notifier = coordinator.notifier
+    assert notifier is not None
+    tag = calls[-1].data["data"]["tag"]
+    assert coordinator.state.live_tags == {"person.kristof": tag}
+    # After a restart: an old ride is cleared, the current one kept.
+    coordinator.state.live_tags = {"person.kristof": "gtfs_commute_old"}
+    notifier.memory.clear()
+    stop = notifier.async_start()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    stop()
+    assert calls[-1].data == {
+        "message": "clear_notification",
+        "data": {"tag": "gtfs_commute_old"},
+    }
+    assert calls[-2].data["data"]["tag"] == tag
+    assert coordinator.state.live_tags == {"person.kristof": tag}
+
+
+async def test_trains_know_their_track(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    assert coordinator.tracker is not None
+    train = coordinator.tracker.trains(route.subentry_id)[0]
+    locations = coordinator.state.timetable["locations"]
+    assert len(train.path) > 2
+    assert list(train.path[0]) == locations["Biatorbágy"][:2]
+    assert list(train.path[-1]) == locations["Budapest-Kelenföld"][:2]

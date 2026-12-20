@@ -33,6 +33,7 @@ from .travel import (
 
 if TYPE_CHECKING:
     from .coordinator import GtfsCommuteCoordinator
+    from .departures import Departure
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -134,11 +135,34 @@ class TravelTracker:
                 departure=departure.expected_departure,
                 arrival=departure.expected_arrival,
                 cancelled=departure.cancelled,
+                path=self._path(departure),
             )
             for departure in self.coordinator.departures_window(
                 route, TRAIN_WINDOW, TRAIN_WINDOW
             )
         ]
+
+    def _path(self, departure: Departure) -> tuple[tuple[float, float], ...]:
+        """Return the locations of a train's stops from origin to destination."""
+        timetable = self.coordinator.state.timetable
+        if not timetable:
+            return ()
+        trip = timetable["trips"].get(departure.trip_id)
+        locations = timetable.get("locations", {})
+        if trip is None:
+            return ()
+        path = []
+        for stop in trip["stops"]:
+            if not (
+                departure.origin_sequence
+                <= int(stop[0])
+                <= departure.destination_sequence
+            ):
+                continue
+            point = locations.get(stop[1])
+            if point:
+                path.append((point[0], point[1]))
+        return tuple(path)
 
     @callback
     def _state_changed(self, event: Event[EventStateChangedData]) -> None:
@@ -181,7 +205,7 @@ class TravelTracker:
             prev = self._current(state)
             if prev is not state:
                 self.states[person] = prev
-            new = expire(prev, now)
+            new = expire(prev, now, self.zones())
             if new is not prev:
                 self.states[person] = new
                 changed = True

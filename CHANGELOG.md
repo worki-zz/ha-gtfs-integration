@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On a train: leaving the station counts as taking a train only at least 300 m along its track (the line through its stops), so walking off the other way is no longer a train.
+- On a train ends when you are more than 1 km off the train's track (got off, or another way), not only at the arrival.
+- Arrival: on a train lasts until the expected arrival even inside the arrival station's radius, then ends there (also without a new position). From then on no waiting notification starts at that station for 15 minutes, so the ride and the way back no longer show together.
+- A live notification left on the phone by a restart or reload is cleared.
 - Android: every live notification gets its own group. Android 16 bundles ungrouped notifications of an app, and then clearing one often left it on the phone, so the ride and the waiting notification could show at the same time.
 
 ## 0.8.15

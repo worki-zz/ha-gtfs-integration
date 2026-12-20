@@ -141,6 +141,8 @@ class StoredState:
     last_update: str | None = None
     platform_log: list[dict[str, Any]] = field(default_factory=list)
     fast_until: str | None = None
+    # person -> tag of the live notification on their phones.
+    live_tags: dict[str, str] = field(default_factory=dict)
 
 
 class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
@@ -237,6 +239,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             last_update=data.get("last_update"),
             platform_log=list(data.get("platform_log", [])),
             fast_until=data.get("fast_until"),
+            live_tags=dict(data.get("live_tags", {})),
         )
         for item in self.state.platform_log:
             self._platform_seen[item["key"]] = item
@@ -256,6 +259,7 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             "last_update": self.state.last_update,
             "platform_log": self.state.platform_log,
             "fast_until": self.state.fast_until,
+            "live_tags": self.state.live_tags,
         }
 
     def _save_history(self) -> None:
@@ -263,6 +267,12 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             lambda: {"departures": self.history, "platforms": self.platform_stats},
             120,
         )
+
+    def set_live_tags(self, tags: dict[str, str]) -> None:
+        """Remember the live notifications shown (to clear after a restart)."""
+        if tags != self.state.live_tags:
+            self.state.live_tags = tags
+            self._save(delay=10)
 
     def _save(self, delay: float = 0) -> None:
         if delay:
