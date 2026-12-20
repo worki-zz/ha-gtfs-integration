@@ -520,6 +520,10 @@ def payload(
             "color": item.color,
             "alert_once": not item.sound,
             "channel": CHANNEL,
+            # Android 16 puts ungrouped notifications of an app into one group,
+            # and then clear_notification often leaves the last one: an own
+            # group per item avoids it.
+            "group": item.tag,
             "importance": "high",
             "sticky": True,
         }
