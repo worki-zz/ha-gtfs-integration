@@ -78,7 +78,7 @@ entities with a location, for example from the Companion app). Each gets a
 | `idle` | None of the below |
 | `approaching` | Getting closer to a route's departure station, within its approaching radius (3 km by default) |
 | `at_station` | Within a route's station radius (500 m by default) of its departure station |
-| `on_train` | Left the station heading for the arrival station when one of the route's trains left; until it arrives (expected arrival + 15 minutes) |
+| `on_train` | Within 5 minutes of leaving the station, at least 300 m along the track of one of the route's trains as it left (and within 500 m of it); until it arrives (in the arrival station's radius from the expected arrival; at the latest expected arrival + 15 minutes) or is more than 500 m off its track. The track is the feed's shape (`shapes.txt`), else the line through the stops |
 
 Attributes: `route`, `origin`, `destination`, `distance` (metres to the
 departure station; on a train to the arrival station), `since`, and `train`
@@ -121,7 +121,7 @@ platform change at the station, a cancellation at the station, and on arriving a
 station once the platform is known. The next train of the same line updates
 the item in place; a train is given up **Missed train after** minutes (2 by
 default) after it left. Boarding replaces the item with the train's; it is
-removed two minutes after the train's expected arrival or on leaving the area; for 15 minutes after that no waiting notification starts at the station you got off at. A tap opens the feed's
+removed when you get off at the arrival station (not before the expected arrival), two minutes after the expected arrival, or on leaving the area; for 15 minutes after getting off no waiting notification starts at that station. A notification left on the phone by a restart is cleared. A tap opens the feed's
 **Notification opens** dashboard path.
 
 The first line is the time, where it applies and the status (delay,

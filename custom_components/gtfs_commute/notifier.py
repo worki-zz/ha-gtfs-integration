@@ -27,7 +27,7 @@ from .notify_plan import (
     payload,
     plan,
 )
-from .travel import APPROACHING, AT_STATION, ON_TRAIN, Train
+from .travel import APPROACHING, AT_STATION, ON_TRAIN, Train, TravelState
 
 if TYPE_CHECKING:
     from .coordinator import GtfsCommuteCoordinator, RouteConfig
@@ -136,7 +136,13 @@ class LiveNotifier:
             removers.append(
                 self.coordinator.tracker.async_add_listener(self.async_update)
             )
+        shown = dict(self.coordinator.state.live_tags)
         self.async_update()
+        # Shown before a restart or reload but not wanted now: cleared.
+        for person, tag in shown.items():
+            memory = self.memory.get(person)
+            if memory is None or memory.tag != tag:
+                self._send(person, [Clear(tag)])
 
         def stop() -> None:
             for remove in removers:
@@ -215,15 +221,29 @@ class LiveNotifier:
         ):
             return None
         route = self._route(travel.route)
-        quiet = self.arrived.get(person)
-        if route is None or (
-            quiet is not None and now < quiet[1] and route.origin == quiet[0]
-        ):
+        if route is None or route.origin in self._quiet(person, travel, now):
             # Just got off here: not the way back right away.
             return None
         return Target(
             travel.route, None, STATION if travel.state == AT_STATION else WAY
         )
+
+    def _quiet(self, person: str, travel: TravelState, now: datetime) -> set[str]:
+        """Return the stations the person just got off at (no waiting there).
+
+        From reaching the destination (by location), or from the arrival of
+        a ride that ended by time.
+        """
+        stations = set()
+        got_off = self.arrived.get(person)
+        if got_off is not None and now < got_off[1]:
+            stations.add(got_off[0])
+        if travel.arrived is not None:
+            ridden, when = travel.arrived
+            route = self._route(ridden)
+            if route is not None and now < when + ARRIVAL_QUIET:
+                stations.add(route.destination)
+        return stations
 
     def target(self, person: str, now: datetime) -> Target | None:
         """Return what the person's notification is about, if anything.
@@ -265,6 +285,9 @@ class LiveNotifier:
                 self._send(person, items)
             if situation is None and memory.tag is None:
                 self.memory.pop(person, None)
+        self.coordinator.set_live_tags(
+            {person: memory.tag for person, memory in self.memory.items() if memory.tag}
+        )
 
     def _route(self, route_id: str | None) -> RouteConfig | None:
         return next(

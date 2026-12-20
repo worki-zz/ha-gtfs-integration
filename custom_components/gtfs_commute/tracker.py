@@ -33,6 +33,7 @@ from .travel import (
 
 if TYPE_CHECKING:
     from .coordinator import GtfsCommuteCoordinator
+    from .departures import Departure
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -134,11 +135,48 @@ class TravelTracker:
                 departure=departure.expected_departure,
                 arrival=departure.expected_arrival,
                 cancelled=departure.cancelled,
+                path=self._path(route, departure),
             )
             for departure in self.coordinator.departures_window(
                 route, TRAIN_WINDOW, TRAIN_WINDOW
             )
         ]
+
+    def _path(
+        self, route: str, departure: Departure
+    ) -> tuple[tuple[float, float], ...]:
+        """Return a train's track from origin to destination.
+
+        Its shape (shapes.txt) if the feed has one, otherwise the line
+        through its stops.
+        """
+        timetable = self.coordinator.state.timetable
+        if not timetable:
+            return ()
+        trip = timetable["trips"].get(departure.trip_id)
+        if trip is None:
+            return ()
+        config = next(
+            (r for r in self.coordinator.routes if r.subentry_id == route), None
+        )
+        stored = timetable["routes"].get(config.key) if config is not None else None
+        shape = trip.get("shape")
+        track = stored["tracks"].get(shape) if stored and shape else None
+        if track:
+            return tuple((point[0], point[1]) for point in track)
+        locations = timetable.get("locations", {})
+        path = []
+        for stop in trip["stops"]:
+            if not (
+                departure.origin_sequence
+                <= int(stop[0])
+                <= departure.destination_sequence
+            ):
+                continue
+            point = locations.get(stop[1])
+            if point:
+                path.append((point[0], point[1]))
+        return tuple(path)
 
     @callback
     def _state_changed(self, event: Event[EventStateChangedData]) -> None:
@@ -181,7 +219,7 @@ class TravelTracker:
             prev = self._current(state)
             if prev is not state:
                 self.states[person] = prev
-            new = expire(prev, now)
+            new = expire(prev, now, self.zones())
             if new is not prev:
                 self.states[person] = new
                 changed = True

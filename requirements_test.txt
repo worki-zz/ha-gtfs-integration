@@ -6,3 +6,6 @@ ruff==0.17.5
 mypy==2.4.1
 types-protobuf
 home-assistant-frontend==20260930.5
+# habluetooth 10 (2026-12-20) dropped util.recover_adapter, which the Home
+# Assistant test fixtures patch; drop the pin with the next plugin update.
+habluetooth<10

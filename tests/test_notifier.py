@@ -23,8 +23,11 @@ from custom_components.gtfs_commute.diagnostics import (
 from custom_components.gtfs_commute.travel import (
     AT_STATION,
     ON_TRAIN,
+    Position,
     Train,
     TravelState,
+    distance,
+    step,
 )
 
 from .conftest import FEED_TIME
@@ -513,3 +516,116 @@ async def test_ride_follows_a_growing_delay(
     assert state.state == ON_TRAIN
     assert state.train is not None
     assert state.train.arrival == first.expected_arrival
+
+
+async def test_no_way_back_right_after_getting_off(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    there = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    back = next(r for r in coordinator.routes if r.origin == "Budapest-Kelenföld")
+    assert coordinator.tracker is not None
+    assert coordinator.notifier is not None
+    # Got off at Kelenföld (by location): the way back waits 15 minutes.
+    now = dt_util.utcnow()
+    coordinator.tracker.states["person.kristof"] = TravelState(
+        state=AT_STATION, route=back.subentry_id, arrived=(there.subentry_id, now)
+    )
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls == []
+    freezer.move_to(now + timedelta(minutes=16))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    coordinator.notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["data"]["live_update"] is True
+
+
+async def test_shown_before_restart_is_cleared(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coordinator = config_entry.runtime_data
+    notifier = coordinator.notifier
+    assert notifier is not None
+    tag = calls[-1].data["data"]["tag"]
+    assert coordinator.state.live_tags == {"person.kristof": tag}
+    # After a restart: an old ride is cleared, the current one kept.
+    coordinator.state.live_tags = {"person.kristof": "gtfs_commute_old"}
+    notifier.memory.clear()
+    stop = notifier.async_start()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    stop()
+    assert calls[-1].data == {
+        "message": "clear_notification",
+        "data": {"tag": "gtfs_commute_old"},
+    }
+    assert calls[-2].data["data"]["tag"] == tag
+    assert coordinator.state.live_tags == {"person.kristof": tag}
+
+
+async def test_trains_know_their_track(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.origin == "Biatorbágy")
+    assert coordinator.tracker is not None
+    train = coordinator.tracker.trains(route.subentry_id)[0]
+    locations = coordinator.state.timetable["locations"]
+    # The shape's part between the two stations.
+    assert len(train.path) > 20
+    start, end = locations["Biatorbágy"], locations["Budapest-Kelenföld"]
+    assert distance(train.path[0], (start[0], start[1])) < 300
+    assert distance(train.path[-1], (end[0], end[1])) < 300
+
+
+async def test_towards_deli_is_not_the_train_to_biatorbagy(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The field test: leaving Kelenföld for Déli as a Biatorbágy train left."""
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    tracker = coordinator.tracker
+    assert tracker is not None
+    back = next(r for r in coordinator.routes if r.origin == "Budapest-Kelenföld")
+    train = tracker.trains(back.subentry_id)[0]
+    zones = tracker.zones()
+    kel = coordinator.state.timetable["locations"]["Budapest-Kelenföld"]
+
+    def at(lat: float, lon: float, minutes: float) -> Position:
+        when = train.departure + timedelta(minutes=minutes)
+        return Position(lat, lon, 20, when)
+
+    def trains(_route: str) -> list[Train]:
+        return [train]
+
+    start = step(TravelState(), at(kel[0], kel[1], -3), zones, trains)
+    assert start.state == AT_STATION
+    # 1 km towards Déli (north-east): not on the Biatorbágy train.
+    state = step(start, at(kel[0] + 0.007, kel[1] + 0.008, 1), zones, trains)
+    assert state.state == AT_STATION  # still looked for a while
+    state = step(state, at(kel[0] + 0.02, kel[1] + 0.015, 4), zones, trains)
+    assert state.state != ON_TRAIN
+    # On its track, 1.5 km along: on the train.
+    point = next(p for p in train.path if distance(p, (kel[0], kel[1])) > 1500)
+    state = step(start, at(point[0], point[1], 2), zones, trains)
+    assert state.state == ON_TRAIN

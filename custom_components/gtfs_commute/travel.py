@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from itertools import pairwise
 import math
 
 IDLE = "idle"
@@ -33,6 +34,13 @@ APPROACH_TIMEOUT = timedelta(minutes=20)
 LEAVE_WINDOW = timedelta(minutes=3)
 # On a train until this long after its expected arrival.
 ARRIVAL_GRACE = timedelta(minutes=15)
+# Leaving a station counts as taking a train only this far along its track.
+BOARD_STEP = 300.0
+# On a train only this close to its track.
+CORRIDOR = 500.0
+# After leaving a station, taking a train is looked for this long (the
+# person counts as still at the station meanwhile).
+LEAVING = timedelta(minutes=5)
 
 
 @dataclass(slots=True, frozen=True)
@@ -67,6 +75,8 @@ class Train:
     departure: datetime  # expected
     arrival: datetime  # expected
     cancelled: bool = False
+    # [latitude, longitude] of its stops from the origin to the destination.
+    path: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(slots=True)
@@ -78,9 +88,12 @@ class TravelState:
     distance: float | None = None
     train: Train | None = None
     since: datetime | None = None
+    # Got off a train at its destination: (route ridden, when).
+    arrived: tuple[str, datetime] | None = None
     # Internal
     last: Position | None = None
     at_station_seen: datetime | None = None
+    left_at: datetime | None = None  # left the station's radius then
     closest: float | None = None
     closer_at: datetime | None = None
 
@@ -139,24 +152,44 @@ def step(
     here = _point(position)
     by_route = {zone.route: zone for zone in zones}
 
-    # On a train: until it reaches the destination or should have.
+    # On a train: until it reaches the destination (not before its arrival
+    # time), leaves its track, or should have arrived long ago.
+    arrived: tuple[str, datetime] | None = None
     if prev.state == ON_TRAIN and prev.train is not None:
-        zone = by_route.get(prev.train.route)
-        arrived = (
-            zone is not None
-            and zone.destination is not None
-            and distance(here, zone.destination) <= zone.station_radius
+        train = prev.train
+        zone = by_route.get(train.route)
+        to_go = (
+            distance(here, zone.destination)
+            if zone is not None and zone.destination is not None
+            else None
         )
-        if (
+        there = zone is not None and to_go is not None and to_go <= zone.station_radius
+        if there and now >= train.arrival:
+            arrived = (train.route, now)
+        elif (
             zone is not None
-            and not arrived
-            and now <= prev.train.arrival + ARRIVAL_GRACE
+            and not off_track(here, position.accuracy, train.path)
+            and now <= train.arrival + ARRIVAL_GRACE
         ):
-            return replace(
-                prev,
-                distance=distance(here, zone.destination) if zone.destination else None,
-                last=position,
-            )
+            return replace(prev, distance=to_go, last=position)
+    new = _place(prev, position, zones, trains)
+    if new.state == ON_TRAIN:
+        new.arrived = None
+    elif new.arrived is None:
+        new.arrived = arrived or prev.arrived
+    return new
+
+
+def _place(
+    prev: TravelState,
+    position: Position,
+    zones: Sequence[Zone],
+    trains: Callable[[str], Sequence[Train]],
+) -> TravelState:
+    """Return the state at a position when not (or no longer) on a train."""
+    now = position.time
+    here = _point(position)
+    by_route = {zone.route: zone for zone in zones}
 
     near = sorted(
         (distance(here, zone.origin), zone) for zone in zones if zone.origin is not None
@@ -178,10 +211,25 @@ def step(
             now,
         )
 
-    # Just left a station: on a train if one left then and we head its way.
+    # Just left a station: on a train if one left then and we are on its
+    # track; looked for a few minutes, meanwhile still at the station.
     if prev.state == AT_STATION and prev.route in by_route:
         zone = by_route[prev.route]
         train = _train_taken(prev, position, zone, trains(zone.route))
+        left_at = prev.left_at or now
+        away = distance(here, zone.origin) if zone.origin is not None else None
+        if (
+            train is None
+            and away is not None
+            and away <= zone.approach_radius
+            and now - left_at <= LEAVING
+        ):
+            return replace(
+                prev,
+                distance=away,
+                last=position,
+                left_at=left_at,
+            )
         if train is not None:
             return _changed(
                 prev,
@@ -238,17 +286,15 @@ def _train_taken(
     """Return the train taken when leaving the station of ``zone``."""
     if prev.last is None or zone.destination is None:
         return None
-    # Heading for the destination, not away from it.
-    if distance(_point(position), zone.destination) >= distance(
-        _point(prev.last), zone.destination
-    ):
-        return None
     start = (prev.at_station_seen or prev.last.time) - LEAVE_WINDOW
     end = position.time + LEAVE_WINDOW
+    here = _point(position)
     candidates = [
         train
         for train in trains
-        if not train.cancelled and start <= train.departure <= end
+        if not train.cancelled
+        and start <= train.departure <= end
+        and _heading(here, position.accuracy, zone, train)
     ]
     if not candidates:
         return None
@@ -259,8 +305,79 @@ def _train_taken(
     return min(candidates, key=lambda t: t.departure)
 
 
-def expire(prev: TravelState, now: datetime) -> TravelState:
-    """Return the state after time passed without a new position."""
+def _heading(
+    here: tuple[float, float], accuracy: float, zone: Zone, train: Train
+) -> bool:
+    """Return whether a position is on the way of a train that just left.
+
+    At least ``BOARD_STEP`` along its track (and near it); without the
+    stops' locations, that much closer to the destination than the origin.
+    """
+    if len(train.path) >= 2:
+        along, off = _along(here, train.path)
+        return along >= BOARD_STEP and off - accuracy <= CORRIDOR
+    if zone.origin is None or zone.destination is None:
+        return False
+    return (
+        distance(zone.origin, zone.destination) - distance(here, zone.destination)
+        >= BOARD_STEP
+    )
+
+
+def off_track(
+    here: tuple[float, float], accuracy: float, path: Sequence[tuple[float, float]]
+) -> bool:
+    """Return whether a position is surely farther than ``CORRIDOR`` from a track."""
+    if len(path) < 2:
+        return False
+    return _along(here, path)[1] - accuracy > CORRIDOR
+
+
+def _along(
+    here: tuple[float, float], path: Sequence[tuple[float, float]]
+) -> tuple[float, float]:
+    """Return how far along a track the nearest point is, and how far off.
+
+    Metres, on a flat map around ``here`` (fine for a few tens of km).
+    """
+    scale = math.radians(1) * EARTH_RADIUS
+    cos = math.cos(math.radians(here[0]))
+
+    def flat(point: tuple[float, float]) -> tuple[float, float]:
+        return ((point[1] - here[1]) * cos * scale, (point[0] - here[0]) * scale)
+
+    points = [flat(point) for point in path]
+    best = (0.0, math.inf)
+    walked = 0.0
+    for (ax, ay), (bx, by) in pairwise(points):
+        dx, dy = bx - ax, by - ay
+        length = math.hypot(dx, dy)
+        t = 0.0 if length == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / length**2))
+        off = math.hypot(ax + t * dx, ay + t * dy)
+        if off < best[1]:
+            best = (walked + t * length, off)
+        walked += length
+    return best
+
+
+def expire(prev: TravelState, now: datetime, zones: Sequence[Zone] = ()) -> TravelState:
+    """Return the state after time passed without a new position.
+
+    A train standing at the destination (the person is there) arrives at its
+    arrival time even without a new position.
+    """
+    if prev.state == ON_TRAIN and prev.train is not None:
+        zone = next((z for z in zones if z.route == prev.train.route), None)
+        if (
+            zone is not None
+            and prev.distance is not None
+            and prev.distance <= zone.station_radius
+            and now >= prev.train.arrival
+            and prev.last is not None
+        ):
+            new = _place(prev, replace(prev.last, time=now), zones, lambda _r: [])
+            new.arrived = (prev.train.route, now)
+            return new
     arrived = (
         prev.state == ON_TRAIN
         and prev.train is not None
