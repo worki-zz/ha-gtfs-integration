@@ -7,7 +7,8 @@ provider presets; the first preset is MÁV. Everything in the repo is in English
 the UI is in English and Hungarian.
 
 Process follows `worki-zz/ha-notification-center`: discuss a phase first, then
-build; release every phase as soon as it can be tested.
+build; release every phase as soon as it can be tested. The full working rules
+(pull requests, merges, releases, UI rules) are in `WORKFLOW.md`.
 
 ## Backend map (`custom_components/gtfs_commute/`)
 
