@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On a train: a train that left up to 15 minutes later than expected (realtime did not show the delay) is still recognised when you leave with it; it used to look only 3 minutes around the time you left, and the next train was shown instead.
+
 ## 0.8.16
 
 - On a train follows the train's real track (the feed's `shapes.txt`, kept for each route from its origin to its destination; else the line through the stops). Leaving the station counts as taking a train only 300 m along its track and within 500 m of it, so setting off the other way (Kelenföld towards Déli) is no longer a train. For 5 minutes after leaving the station every position is checked (meanwhile still at the station), so one bad position no longer loses the train.

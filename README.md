@@ -78,7 +78,7 @@ entities with a location, for example from the Companion app). Each gets a
 | `idle` | None of the below |
 | `approaching` | Getting closer to a route's departure station, within its approaching radius (3 km by default) |
 | `at_station` | Within a route's station radius (500 m by default) of its departure station |
-| `on_train` | Within 5 minutes of leaving the station, at least 300 m along the track of one of the route's trains as it left (and within 500 m of it); until it arrives (in the arrival station's radius from the expected arrival; at the latest expected arrival + 15 minutes) or is more than 500 m off its track. The track is the feed's shape (`shapes.txt`), else the line through the stops |
+| `on_train` | Within 5 minutes of leaving the station, at least 300 m along the track of one of the route's trains that left then (expected from 15 minutes before) (and within 500 m of it); until it arrives (in the arrival station's radius from the expected arrival; at the latest expected arrival + 15 minutes) or is more than 500 m off its track. The track is the feed's shape (`shapes.txt`), else the line through the stops |
 
 Attributes: `route`, `origin`, `destination`, `distance` (metres to the
 departure station; on a train to the arrival station), `since`, and `train`

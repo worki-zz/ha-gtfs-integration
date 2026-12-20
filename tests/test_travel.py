@@ -294,3 +294,22 @@ def test_arrival_by_position() -> None:
     state = _run(_at(0, 8), _at(0.15, 12), _at(1, 31))
     assert state.state == IDLE
     assert state.arrived == ("bia_kel", T0 + timedelta(minutes=31))
+
+
+def test_train_leaving_later_than_expected() -> None:
+    # Expected at 7:10 (no realtime about the delay), left at 7:17.
+    state = _run(_at(0, 8), _at(0, 16), _at(0.15, 19))
+    assert state.state == ON_TRAIN
+    assert state.train == TRAIN
+
+
+def test_next_train_when_the_first_was_missed() -> None:
+    later = Train(
+        "t3|20261216",
+        "bia_kel",
+        T0 + timedelta(minutes=20),
+        T0 + timedelta(minutes=40),
+    )
+    # At the station since 7:08, the 7:10 missed, took the 7:20.
+    state = _run(_at(0, 8), _at(0, 19), _at(0.15, 22), trains=[TRAIN, later])
+    assert state.train == later

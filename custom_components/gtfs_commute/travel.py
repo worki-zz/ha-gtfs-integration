@@ -29,8 +29,11 @@ APPROACH_STEP = 100.0
 APPROACH_SLACK = 300.0
 # ... or after this long without getting closer.
 APPROACH_TIMEOUT = timedelta(minutes=20)
-# A train counts as taken if it left this close to the time the person left
-# the station.
+# A train counts as taken if it was expected to leave from this long before
+# the person was last at the station (it may leave late without realtime
+# saying so) ...
+LATE_WINDOW = timedelta(minutes=15)
+# ... until this long after the person left the station.
 LEAVE_WINDOW = timedelta(minutes=3)
 # On a train until this long after its expected arrival.
 ARRIVAL_GRACE = timedelta(minutes=15)
@@ -286,7 +289,7 @@ def _train_taken(
     """Return the train taken when leaving the station of ``zone``."""
     if prev.last is None or zone.destination is None:
         return None
-    start = (prev.at_station_seen or prev.last.time) - LEAVE_WINDOW
+    start = (prev.at_station_seen or prev.last.time) - LATE_WINDOW
     end = position.time + LEAVE_WINDOW
     here = _point(position)
     candidates = [
