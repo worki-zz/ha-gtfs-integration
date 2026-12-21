@@ -250,12 +250,17 @@ async def test_route_skip_nearest(
             "origin": "Budapest-Déli",
             "destination": "Biatorbágy",
             "preferred": ["person.anna"],
+            "station_notify": ["person.anna"],
+            "ride_notify": ["person.kristof", "person.anna"],
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     # The people left out are stored.
     assert result["data"]["skip_nearest"] == ["person.kristof"]
+    assert result["data"]["skip_station"] == ["person.kristof"]
+    assert "skip_ride" not in result["data"]
     assert "preferred" not in result["data"]
+    assert "station_notify" not in result["data"]
     await hass.async_block_till_done(wait_background_tasks=True)
 
 

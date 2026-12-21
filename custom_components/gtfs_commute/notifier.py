@@ -208,7 +208,12 @@ class LiveNotifier:
         """Return the location based follow, muted or not."""
         train = self._boarded(person)
         if train is not None:
-            if person in self.persons or person in self.riding:
+            ridden = self._route(train.route)
+            if person in self.riding or (
+                person in self.persons
+                and ridden is not None
+                and person not in ridden.skip_ride
+            ):
                 return Target(train.route, train.key, TRAIN)
             return None
         tracker = self.coordinator.tracker
@@ -220,12 +225,31 @@ class LiveNotifier:
             or not travel.route
         ):
             return None
-        route = self._route(travel.route)
+        route = self._station_route(person, self._route(travel.route))
         if route is None or route.origin in self._quiet(person, travel, now):
             # Just got off here: not the way back right away.
             return None
         return Target(
-            travel.route, None, STATION if travel.state == AT_STATION else WAY
+            route.subentry_id, None, STATION if travel.state == AT_STATION else WAY
+        )
+
+    def _station_route(
+        self, person: str, route: RouteConfig | None
+    ) -> RouteConfig | None:
+        """Return the route whose station notification the person gets there.
+
+        The route itself, or another one from the same station if the person
+        has no station notification of this one.
+        """
+        if route is None or person not in route.skip_station:
+            return route
+        return next(
+            (
+                other
+                for other in self.coordinator.routes
+                if other.origin == route.origin and person not in other.skip_station
+            ),
+            None,
         )
 
     def _quiet(self, person: str, travel: TravelState, now: datetime) -> set[str]:

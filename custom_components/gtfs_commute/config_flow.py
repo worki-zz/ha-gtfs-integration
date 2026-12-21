@@ -46,9 +46,7 @@ from .const import (
     CONF_NOTIFY_PERSONS,
     CONF_ORIGIN,
     CONF_PERSONS,
-    CONF_PREFERRED,
     CONF_PROVIDER,
-    CONF_SKIP_NEAREST,
     CONF_STATION_RADIUS,
     DEFAULT_APPROACH_RADIUS,
     DEFAULT_DELAY_THRESHOLD,
@@ -61,6 +59,7 @@ from .const import (
     DOMAIN,
     MAX_DEPARTURES,
     MIN_FAST_INTERVAL,
+    PERSON_FIELDS,
     SUBENTRY_ROUTE,
 )
 from .providers import PROVIDERS, Provider
@@ -293,10 +292,11 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                             user_input.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER)
                         ),
                     }
-                    preferred = set(user_input.get(CONF_PREFERRED, followed))
-                    skip = [person for person in followed if person not in preferred]
-                    if skip:
-                        data[CONF_SKIP_NEAREST] = skip
+                    for field, skip_key in PERSON_FIELDS:
+                        chosen = set(user_input.get(field, followed))
+                        skip = [person for person in followed if person not in chosen]
+                        if skip:
+                            data[skip_key] = skip
                     title = f"{origin_name} → {destination_name}"
                     if step_id == "reconfigure":
                         return self.async_update_and_abort(
@@ -339,17 +339,22 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     CONF_MISSED_BUFFER,
                     default=defaults.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER),
                 ): _number(0, 15, "min"),
-                vol.Optional(
-                    CONF_PREFERRED,
-                    default=defaults.get(
-                        CONF_PREFERRED,
-                        [
-                            person
-                            for person in followed
-                            if person not in defaults.get(CONF_SKIP_NEAREST, [])
-                        ],
-                    ),
-                ): EntitySelector(EntitySelectorConfig(domain="person", multiple=True)),
+                **{
+                    vol.Optional(
+                        field,
+                        default=defaults.get(
+                            field,
+                            [
+                                person
+                                for person in followed
+                                if person not in defaults.get(skip_key, [])
+                            ],
+                        ),
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain="person", multiple=True)
+                    )
+                    for field, skip_key in PERSON_FIELDS
+                },
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

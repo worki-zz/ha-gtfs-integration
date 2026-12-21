@@ -78,7 +78,7 @@ entities with a location, for example from the Companion app). Each gets a
 | `idle` | None of the below |
 | `approaching` | Getting closer to a route's departure station, within its approaching radius (3 km by default) |
 | `at_station` | Within a route's station radius (500 m by default) of its departure station |
-| `on_train` | Within 5 minutes of leaving the station, at least 300 m along the track of one of the route's trains as it left (and within 500 m of it); until it arrives (in the arrival station's radius from the expected arrival; at the latest expected arrival + 15 minutes) or is more than 500 m off its track. The track is the feed's shape (`shapes.txt`), else the line through the stops |
+| `on_train` | Within 5 minutes of leaving the station, at least 300 m along the track of one of the route's trains that left then (expected from 15 minutes before) (and within 500 m of it); until it arrives (in the arrival station's radius from the expected arrival; at the latest expected arrival + 15 minutes) or is more than 500 m off its track. The track is the feed's shape (`shapes.txt`), else the line through the stops |
 
 Attributes: `route`, `origin`, `destination`, `distance` (metres to the
 departure station; on a train to the arrival station), `since`, and `train`
@@ -123,6 +123,16 @@ the item in place; a train is given up **Missed train after** minutes (2 by
 default) after it left. Boarding replaces the item with the train's; it is
 removed when you get off at the arrival station (not before the expected arrival), two minutes after the expected arrival, or on leaving the area; for 15 minutes after getting off no waiting notification starts at that station. A notification left on the phone by a restart is cleared. A tap opens the feed's
 **Notification opens** dashboard path.
+
+Each route lists, per tracked person (everyone by default): **Show as
+nearest** (the card's default view picks the route when its station is the
+nearest), **Station notification** (approaching and at the station) and
+**Ride notification** (from boarding to arrival). A route with only the ride
+ticked, for example Budapest-Kelenföld → Budapest-Déli, is followed only on
+the train; at a station with several routes the station notification comes
+from one that has it. Leaving a station checks every route from it: the
+train whose track you are on counts, also the same train going on after
+your arrival station.
 
 The first line is the time, where it applies and the status (delay,
 platform) on one line. On Android the time is bold and green on time / red

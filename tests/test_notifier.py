@@ -629,3 +629,53 @@ async def test_towards_deli_is_not_the_train_to_biatorbagy(
     point = next(p for p in train.path if distance(p, (kel[0], kel[1])) > 1500)
     state = step(start, at(point[0], point[1], 2), zones, trains)
     assert state.state == ON_TRAIN
+
+
+async def test_station_and_ride_notification_per_person(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    notifier = coordinator.notifier
+    tracker = coordinator.tracker
+    assert notifier is not None
+    assert tracker is not None
+    index = next(
+        i for i, r in enumerate(coordinator.routes) if r.origin == "Biatorbágy"
+    )
+    route = coordinator.routes[index]
+    departure = coordinator.departures[route.subentry_id][0]
+    # No station notification on this route: nothing at the station.
+    coordinator.routes[index] = replace(route, skip_station=("person.kristof",))
+    tracker.states["person.kristof"] = TravelState(
+        state=AT_STATION, route=route.subentry_id
+    )
+    notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls == []
+    # ... but its ride.
+    freezer.move_to(departure.expected_departure + timedelta(minutes=2))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    tracker.states["person.kristof"] = TravelState(
+        state=ON_TRAIN,
+        route=route.subentry_id,
+        train=Train(
+            key=departure.key,
+            route=route.subentry_id,
+            departure=departure.expected_departure,
+            arrival=departure.expected_arrival,
+        ),
+    )
+    notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["data"]["notification_icon"] == "mdi:seat-passenger"
+    # No ride notification: cleared.
+    coordinator.routes[index] = replace(route, skip_ride=("person.kristof",))
+    notifier.async_update()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["message"] == "clear_notification"

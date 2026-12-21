@@ -294,3 +294,84 @@ def test_arrival_by_position() -> None:
     state = _run(_at(0, 8), _at(0.15, 12), _at(1, 31))
     assert state.state == IDLE
     assert state.arrived == ("bia_kel", T0 + timedelta(minutes=31))
+
+
+def test_train_leaving_later_than_expected() -> None:
+    # Expected at 7:10 (no realtime about the delay), left at 7:17.
+    state = _run(_at(0, 8), _at(0, 16), _at(0.15, 19))
+    assert state.state == ON_TRAIN
+    assert state.train == TRAIN
+
+
+def test_next_train_when_the_first_was_missed() -> None:
+    later = Train(
+        "t3|20261216",
+        "bia_kel",
+        T0 + timedelta(minutes=20),
+        T0 + timedelta(minutes=40),
+    )
+    # At the station since 7:08, the 7:10 missed, took the 7:20.
+    state = _run(_at(0, 8), _at(0, 19), _at(0.15, 22), trains=[TRAIN, later])
+    assert state.train == later
+
+
+DELI = (47.500, 19.024)
+
+
+def test_boarding_on_another_route_from_the_station() -> None:
+    kel_bia = Zone("kel_bia", KEL, BIA, 500, 3000)
+    kel_deli = Zone("kel_deli", KEL, DELI, 500, 3000)
+    zones = [kel_bia, kel_deli]
+    to_deli = Train(
+        "t9|20261216",
+        "kel_deli",
+        T0 + timedelta(minutes=10),
+        T0 + timedelta(minutes=18),
+        path=(KEL, DELI),
+    )
+    to_bia = Train(
+        "t8|20261216",
+        "kel_bia",
+        T0 + timedelta(minutes=10),
+        T0 + timedelta(minutes=30),
+        path=(KEL, MID, BIA),
+    )
+
+    def trains(route: str) -> list[Train]:
+        return [to_deli] if route == "kel_deli" else [to_bia]
+
+    def at(lat: float, lon: float, minutes: float) -> Position:
+        return Position(lat, lon, 20, T0 + timedelta(minutes=minutes))
+
+    state = step(TravelState(), at(*KEL, 8), zones, trains)
+    assert (state.state, state.route) == (AT_STATION, "kel_bia")
+    # 1.5 km towards Déli on its track: the Déli route's train.
+    state = step(state, at(KEL[0] + 0.0135, KEL[1] + 0.0016, 12), zones, trains)
+    assert (state.state, state.route) == (ON_TRAIN, "kel_deli")
+    assert state.train == to_deli
+
+
+def test_staying_on_the_train_after_the_destination() -> None:
+    """Biatorbágy -> Kelenföld, then on with the same train to Déli."""
+    kel_deli = Zone("kel_deli", KEL, DELI, 500, 3000)
+    zones = [ZONE, kel_deli]
+    on = Train(
+        "t1|20261216",
+        "kel_deli",
+        T0 + timedelta(minutes=31),
+        T0 + timedelta(minutes=39),
+        path=(KEL, DELI),
+    )
+
+    def trains(route: str) -> list[Train]:
+        return [on] if route == "kel_deli" else [TRAIN]
+
+    state = TravelState()
+    for position in (_at(0, 8), _at(0.15, 12), _at(1, 30)):
+        state = step(state, position, zones, trains)
+    # Arrived at Kelenföld (at the station of the Déli route) ...
+    assert (state.state, state.route) == (AT_STATION, "kel_deli")
+    # ... and on towards Déli with the same train: its ride.
+    north = Position(KEL[0] + 0.0135, KEL[1] + 0.0016, 20, T0 + timedelta(minutes=33))
+    state = step(state, north, zones, trains)
+    assert (state.state, state.route) == (ON_TRAIN, "kel_deli")
