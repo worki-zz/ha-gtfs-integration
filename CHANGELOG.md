@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.17
 
 - Route options per person: **Show as nearest** (was *Preferred for*), **Station notification** and **Ride notification**, everyone ticked by default. A route with only the ride ticked (for example Kelenföld → Déli) gives a live notification only on the train.
 - Leaving a station checks the trains of every route from it, so the route whose track you are on counts; staying on the same train after your arrival station starts the next route's ride.
