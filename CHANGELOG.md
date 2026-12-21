@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Route options per person: **Show as nearest** (was *Preferred for*), **Station notification** and **Ride notification**, everyone ticked by default. A route with only the ride ticked (for example Kelenföld → Déli) gives a live notification only on the train.
+- Leaving a station checks the trains of every route from it, so the route whose track you are on counts; staying on the same train after your arrival station starts the next route's ride.
+- Two routes from the same station no longer stop the travel state (they could not be ordered by distance).
 - On a train: a train that left up to 15 minutes later than expected (realtime did not show the delay) is still recognised when you leave with it; it used to look only 3 minutes around the time you left, and the next train was shown instead.
 
 ## 0.8.16

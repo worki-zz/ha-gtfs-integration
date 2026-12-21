@@ -44,7 +44,9 @@
             "approach_radius": "Approaching radius",
             "delay_threshold": "Delay change that sounds",
             "missed_buffer": "Missed train after",
-            "preferred": "Preferred for"
+            "preferred": "Show as nearest",
+            "station_notify": "Station notification",
+            "ride_notify": "Ride notification"
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
@@ -52,7 +54,9 @@
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "preferred": "Shown as the nearest station for these people. Others only at the station."
+            "preferred": "The card shows this route for these people when its station is the nearest.",
+            "station_notify": "Live notification of the next train while approaching and at the station.",
+            "ride_notify": "Live notification of the ride from boarding to arrival."
           }
         },
         "reconfigure": {
@@ -66,7 +70,9 @@
             "approach_radius": "Approaching radius",
             "delay_threshold": "Delay change that sounds",
             "missed_buffer": "Missed train after",
-            "preferred": "Preferred for"
+            "preferred": "Show as nearest",
+            "station_notify": "Station notification",
+            "ride_notify": "Ride notification"
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
@@ -74,7 +80,9 @@
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
             "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "preferred": "Shown as the nearest station for these people. Others only at the station."
+            "preferred": "The card shows this route for these people when its station is the nearest.",
+            "station_notify": "Live notification of the next train while approaching and at the station.",
+            "ride_notify": "Live notification of the ride from boarding to arrival."
           }
         }
       },

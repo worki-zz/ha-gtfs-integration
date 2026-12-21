@@ -28,6 +28,8 @@ from .const import (
     CONF_NORMAL_INTERVAL,
     CONF_ORIGIN,
     CONF_SKIP_NEAREST,
+    CONF_SKIP_RIDE,
+    CONF_SKIP_STATION,
     CONF_STATION_RADIUS,
     DATA_FOLDER,
     DEFAULT_APPROACH_RADIUS,
@@ -123,6 +125,9 @@ class RouteConfig:
     missed_buffer: int = DEFAULT_MISSED_BUFFER
     # People for whom the route is not picked as the nearest while idle.
     skip_nearest: tuple[str, ...] = ()
+    # People who get no station (approaching, waiting) or ride notification.
+    skip_station: tuple[str, ...] = ()
+    skip_ride: tuple[str, ...] = ()
 
     @property
     def key(self) -> str:
@@ -205,6 +210,8 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
                     CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER
                 ),
                 skip_nearest=tuple(subentry.data.get(CONF_SKIP_NEAREST, ())),
+                skip_station=tuple(subentry.data.get(CONF_SKIP_STATION, ())),
+                skip_ride=tuple(subentry.data.get(CONF_SKIP_RIDE, ())),
             )
             for subentry in entry.subentries.values()
             if subentry.subentry_type == SUBENTRY_ROUTE

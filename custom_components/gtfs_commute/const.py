@@ -27,6 +27,16 @@ DEFAULT_APPROACH_RADIUS: Final = 3000
 # while they are idle (it is still picked at its station or approaching it).
 CONF_PREFERRED: Final = "preferred"
 CONF_SKIP_NEAREST: Final = "skip_nearest"
+CONF_STATION_NOTIFY: Final = "station_notify"
+CONF_SKIP_STATION: Final = "skip_station"
+CONF_RIDE_NOTIFY: Final = "ride_notify"
+CONF_SKIP_RIDE: Final = "skip_ride"
+# Route fields listing people (positive), stored as the people left out.
+PERSON_FIELDS: Final = (
+    (CONF_PREFERRED, CONF_SKIP_NEAREST),
+    (CONF_STATION_NOTIFY, CONF_SKIP_STATION),
+    (CONF_RIDE_NOTIFY, CONF_SKIP_RIDE),
+)
 
 # Live notifications of a route (minutes): a delay change at least this large
 # sounds; a train counts as missed this long after it left.

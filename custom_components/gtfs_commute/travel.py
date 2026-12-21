@@ -194,8 +194,14 @@ def _place(
     here = _point(position)
     by_route = {zone.route: zone for zone in zones}
 
+    # Routes from the same station tie: kept in their configured order.
     near = sorted(
-        (distance(here, zone.origin), zone) for zone in zones if zone.origin is not None
+        (
+            (distance(here, zone.origin), zone)
+            for zone in zones
+            if zone.origin is not None
+        ),
+        key=lambda item: item[0],
     )
 
     # At a station.
@@ -218,7 +224,15 @@ def _place(
     # track; looked for a few minutes, meanwhile still at the station.
     if prev.state == AT_STATION and prev.route in by_route:
         zone = by_route[prev.route]
-        train = _train_taken(prev, position, zone, trains(zone.route))
+        # Every route from this station: the one whose track we are on.
+        train = None
+        for other in [zone, *(z for z in zones if z.route != zone.route)]:
+            if other.origin != zone.origin:
+                continue
+            train = _train_taken(prev, position, other, trains(other.route))
+            if train is not None:
+                zone = other
+                break
         left_at = prev.left_at or now
         away = distance(here, zone.origin) if zone.origin is not None else None
         if (
