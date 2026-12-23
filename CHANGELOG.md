@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.19
 
 - Person settings moved into the feed's **Configure**: after the first page, each tracked person has a page with **Live notifications**, **Show as nearest**, **Station notification**, **Ride notification** (lists of routes, all ticked by default, a new route too), **Pause follow when sensor is on** and **Pause follow in zones**. The route setup and the first options page no longer list people. Existing settings move over on update; the separate **Person** entries are removed.
 
