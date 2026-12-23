@@ -94,46 +94,6 @@
       "abort": {
         "reconfigure_successful": "Az útvonal megváltozott."
       }
-    },
-    "person": {
-      "entry_type": "Személy",
-      "initiate_flow": {
-        "user": "Személy beállításai"
-      },
-      "step": {
-        "user": {
-          "title": "Személy beállításai",
-          "description": "Mikor szünetel egy követett személy automatikus (hely szerinti) követése. A kézzel indított követés (csengő, vonat követése) ilyenkor is működik.",
-          "data": {
-            "person": "Személy",
-            "pause_entities": "Követés szünetel, ha a szenzor be van kapcsolva",
-            "pause_zones": "Követés szünetel ezekben a zónákban"
-          },
-          "data_description": {
-            "pause_entities": "Amíg ezek közül bármelyik be van kapcsolva (például autós jelenlétszenzor), nincs vonat- vagy állomásfelismerés.",
-            "pause_zones": "Amíg a személy ezen zónák valamelyikében van (például Otthon)."
-          }
-        },
-        "reconfigure": {
-          "title": "Személy beállításainak módosítása",
-          "description": "Mikor szünetel egy követett személy automatikus (hely szerinti) követése. A kézzel indított követés (csengő, vonat követése) ilyenkor is működik.",
-          "data": {
-            "person": "Személy",
-            "pause_entities": "Követés szünetel, ha a szenzor be van kapcsolva",
-            "pause_zones": "Követés szünetel ezekben a zónákban"
-          },
-          "data_description": {
-            "pause_entities": "Amíg ezek közül bármelyik be van kapcsolva (például autós jelenlétszenzor), nincs vonat- vagy állomásfelismerés.",
-            "pause_zones": "Amíg a személy ezen zónák valamelyikében van (például Otthon)."
-          }
-        }
-      },
-      "error": {
-        "person_exists": "Ennek a személynek már vannak beállításai."
-      },
-      "abort": {
-        "reconfigure_successful": "A beállítások módosultak."
-      }
     }
   },
   "entity": {
@@ -192,6 +152,18 @@
           "persons": "Utazási állapotuk (közeledik, állomáson, vonaton) szenzort kap, és utazás közben sűrű frissítést tart. A személy helye kell hozzá (Companion app).",
           "notify_persons": "Ők kapnak Live Activityt (iOS) vagy Live Update-et (Android) a Companion appban, amikor az állomáshoz közelednek, az állomáson vannak és a vonaton ülnek.",
           "notify_path": "Az értesítésre koppintva megnyíló dashboard útvonal, például /lovelace/trains."
+        }
+      },
+      "person": {
+        "title": "{name} beállításai",
+        "description": "Mikor szünetel az automatikus (hely szerinti) követés. A kézzel indított követés (csengő, vonat követése) ilyenkor is működik.",
+        "data": {
+          "pause_entities": "Követés szünetel, ha a szenzor be van kapcsolva",
+          "pause_zones": "Követés szünetel ezekben a zónákban"
+        },
+        "data_description": {
+          "pause_entities": "Amíg ezek közül bármelyik be van kapcsolva (például autós jelenlétszenzor), nincs vonat- vagy állomásfelismerés.",
+          "pause_zones": "Amíg a személy ezen zónák valamelyikében van (például Otthon)."
         }
       }
     }

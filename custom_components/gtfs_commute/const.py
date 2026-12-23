@@ -14,7 +14,9 @@ CONF_API_KEY: Final = "api_key"
 
 # Route subentry data
 SUBENTRY_ROUTE: Final = "route"
+# Old person subentries (0.8.18); moved into the options on setup.
 SUBENTRY_PERSON: Final = "person"
+CONF_PERSON_SETTINGS: Final = "person_settings"
 CONF_PERSON: Final = "person"
 CONF_PAUSE_ENTITIES: Final = "pause_entities"
 CONF_PAUSE_ZONES: Final = "pause_zones"

@@ -22,12 +22,17 @@ from .const import (
     CONF_API_KEY,
     CONF_NOTIFY_PATH,
     CONF_NOTIFY_PERSONS,
+    CONF_PAUSE_ENTITIES,
+    CONF_PAUSE_ZONES,
+    CONF_PERSON,
+    CONF_PERSON_SETTINGS,
     CONF_PERSONS,
     CONF_PROVIDER,
     DATA_FOLDER,
     DOMAIN,
     STATIC_CHECK_TIME,
     STORAGE_VERSION,
+    SUBENTRY_PERSON,
 )
 from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
 from .frontend_setup import async_register_card
@@ -51,6 +56,30 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _move_person_subentries(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) -> None:
+    """Move the person subentries of 0.8.18 into the feed's options."""
+    old = [
+        subentry
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == SUBENTRY_PERSON
+    ]
+    if not old:
+        return
+    settings = dict(entry.options.get(CONF_PERSON_SETTINGS, {}))
+    for subentry in old:
+        person = subentry.data.get(CONF_PERSON)
+        if person and person not in settings:
+            settings[person] = {
+                CONF_PAUSE_ENTITIES: list(subentry.data.get(CONF_PAUSE_ENTITIES, [])),
+                CONF_PAUSE_ZONES: list(subentry.data.get(CONF_PAUSE_ZONES, [])),
+            }
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_PERSON_SETTINGS: settings}
+    )
+    for subentry in old:
+        hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) -> bool:
     """Set up a feed."""
     provider = PROVIDERS[entry.data[CONF_PROVIDER]]
@@ -58,6 +87,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) 
     pacers: dict[str, Pacer] = hass.data.setdefault(DOMAIN, {})
     pacer = pacers.setdefault(f"{provider.key}:{api_key}", Pacer())
     client = FeedClient(async_get_clientsession(hass), provider, api_key, pacer)
+    _move_person_subentries(hass, entry)
     coordinator = GtfsCommuteCoordinator(hass, entry, client)
     await coordinator.async_load()
     entry.runtime_data = coordinator

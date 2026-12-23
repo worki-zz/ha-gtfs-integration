@@ -29,7 +29,7 @@ from .const import (
     CONF_ORIGIN,
     CONF_PAUSE_ENTITIES,
     CONF_PAUSE_ZONES,
-    CONF_PERSON,
+    CONF_PERSON_SETTINGS,
     CONF_SKIP_NEAREST,
     CONF_SKIP_RIDE,
     CONF_SKIP_STATION,
@@ -49,7 +49,6 @@ from .const import (
     PLATFORM_LOG_SIZE,
     RT_STALE_AFTER,
     STORAGE_VERSION,
-    SUBENTRY_PERSON,
     SUBENTRY_ROUTE,
     TRAVEL_FAST_HOLD,
 )
@@ -141,7 +140,7 @@ class RouteConfig:
 
 @dataclass(slots=True, frozen=True)
 class PersonSettings:
-    """Settings of one tracked person (a person subentry)."""
+    """Settings of one tracked person (feed options)."""
 
     # The automatic follow pauses while any of these is on ...
     pause_entities: tuple[str, ...] = ()
@@ -231,13 +230,11 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             if subentry.subentry_type == SUBENTRY_ROUTE
         ]
         self.person_settings: dict[str, PersonSettings] = {
-            subentry.data[CONF_PERSON]: PersonSettings(
-                pause_entities=tuple(subentry.data.get(CONF_PAUSE_ENTITIES, ())),
-                pause_zones=tuple(subentry.data.get(CONF_PAUSE_ZONES, ())),
+            person: PersonSettings(
+                pause_entities=tuple(settings.get(CONF_PAUSE_ENTITIES, ())),
+                pause_zones=tuple(settings.get(CONF_PAUSE_ZONES, ())),
             )
-            for subentry in entry.subentries.values()
-            if subentry.subentry_type == SUBENTRY_PERSON
-            and subentry.data.get(CONF_PERSON)
+            for person, settings in entry.options.get(CONF_PERSON_SETTINGS, {}).items()
         }
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
