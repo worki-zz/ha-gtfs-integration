@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING
 
+from homeassistant.const import STATE_ON
 from homeassistant.core import (
     CALLBACK_TYPE,
     Event,
@@ -26,6 +27,7 @@ from .travel import (
     Train,
     TravelState,
     Zone,
+    along,
     expire,
     nearest_route,
     step,
@@ -58,6 +60,13 @@ def position_of(state: State | None) -> Position | None:
     return Position(latitude, longitude, accuracy, state.last_updated)
 
 
+def _idle(prev: TravelState, now: datetime) -> TravelState:
+    """Return the state of a paused person: idle (``prev`` if it was)."""
+    if prev.state == IDLE:
+        return prev
+    return TravelState(state=IDLE, since=now, last=prev.last, arrived=prev.arrived)
+
+
 class TravelTracker:
     """Travel state of each followed person of one feed."""
 
@@ -87,9 +96,49 @@ class TravelTracker:
                 self._update(person, position)
         if not self.persons:
             return lambda: None
-        return async_track_state_change_event(
-            self.hass, self.persons, self._state_changed
-        )
+        removers = [
+            async_track_state_change_event(self.hass, self.persons, self._state_changed)
+        ]
+        watched: set[str] = set()
+        for person in self.persons:
+            settings = self.coordinator.person_settings.get(person)
+            if settings is not None:
+                watched.update(settings.pause_entities, settings.pause_zones)
+        if watched:
+            removers.append(
+                async_track_state_change_event(
+                    self.hass, list(watched), self._pause_changed
+                )
+            )
+
+        def stop() -> None:
+            for remove in removers:
+                remove()
+
+        return stop
+
+    @callback
+    def _pause_changed(self, _event: Event[EventStateChangedData]) -> None:
+        self.async_tick()
+
+    def paused(self, person: str) -> bool:
+        """Return whether a person's automatic follow pauses now.
+
+        While any of their pause sensors is on, or they are in one of their
+        pause zones.
+        """
+        settings = self.coordinator.person_settings.get(person)
+        if settings is None:
+            return False
+        for entity in settings.pause_entities:
+            state = self.hass.states.get(entity)
+            if state is not None and state.state == STATE_ON:
+                return True
+        for zone in settings.pause_zones:
+            state = self.hass.states.get(zone)
+            if state is not None and person in state.attributes.get("persons", ()):
+                return True
+        return False
 
     @callback
     def async_add_listener(self, update: CALLBACK_TYPE) -> Callable[[], None]:
@@ -129,18 +178,40 @@ class TravelTracker:
     def trains(self, route: str) -> list[Train]:
         """Return the trains of a route around now."""
         return [
-            Train(
-                key=departure.key,
-                route=route,
-                departure=departure.expected_departure,
-                arrival=departure.expected_arrival,
-                cancelled=departure.cancelled,
-                path=self._path(route, departure),
-            )
+            self._train(route, departure)
             for departure in self.coordinator.departures_window(
                 route, TRAIN_WINDOW, TRAIN_WINDOW
             )
         ]
+
+    def _train(self, route: str, departure: Departure) -> Train:
+        """Return a departure as a train a person may take."""
+        coordinator = self.coordinator
+        live = coordinator.departure_live(departure)
+        path = self._path(route, departure)
+        timing: list[tuple[float, datetime]] = []
+        timetable = coordinator.state.timetable
+        if coordinator.index is not None and timetable and len(path) >= 2:
+            locations = timetable.get("locations", {})
+            timing.append((0.0, departure.expected_departure))
+            calls = coordinator.index.calls(
+                departure, coordinator.data if live else None
+            )
+            for name, time in calls:
+                point = locations.get(name)
+                if point:
+                    metres = max(along((point[0], point[1]), path), timing[-1][0])
+                    timing.append((metres, time))
+        return Train(
+            key=departure.key,
+            route=route,
+            departure=departure.expected_departure,
+            arrival=departure.expected_arrival,
+            cancelled=departure.cancelled,
+            path=path,
+            timing=tuple(timing),
+            live=live,
+        )
 
     def _path(
         self, route: str, departure: Departure
@@ -188,7 +259,11 @@ class TravelTracker:
     def _update(self, person: str, position: Position) -> None:
         prev = self._current(self.states[person])
         zones = self.zones()
-        new = step(prev, position, zones, self.trains)
+        if self.paused(person):
+            new = _idle(prev, position.time)
+            new.last = position
+        else:
+            new = step(prev, position, zones, self.trains)
         self.states[person] = new
         if position.accuracy <= MAX_ACCURACY:
             self.positions[person] = position
@@ -197,18 +272,19 @@ class TravelTracker:
         self._changed()
 
     def _current(self, state: TravelState) -> TravelState:
-        """Return the state with its train's latest expected arrival.
+        """Return the state with its train's latest expected times.
 
         The train is noted on boarding; a delay that grows on the way must
-        not end the ride before the train arrives.
+        not end the ride before the train arrives, nor put it elsewhere.
         """
         train = state.train
         if train is None:
             return state
         departure = self.coordinator.find_departure(train.route, train.key)
-        if departure is None or departure.expected_arrival == train.arrival:
+        if departure is None:
             return state
-        return replace(state, train=replace(train, arrival=departure.expected_arrival))
+        fresh = self._train(train.route, departure)
+        return state if fresh == train else replace(state, train=fresh)
 
     @callback
     def async_tick(self, now: datetime | None = None) -> None:
@@ -219,7 +295,11 @@ class TravelTracker:
             prev = self._current(state)
             if prev is not state:
                 self.states[person] = prev
-            new = expire(prev, now, self.zones())
+            new = (
+                _idle(prev, now)
+                if self.paused(person)
+                else expire(prev, now, self.zones())
+            )
             if new is not prev:
                 self.states[person] = new
                 changed = True

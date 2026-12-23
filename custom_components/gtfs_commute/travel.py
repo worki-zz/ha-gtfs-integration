@@ -44,6 +44,12 @@ CORRIDOR = 500.0
 # After leaving a station, taking a train is looked for this long (the
 # person counts as still at the station meanwhile).
 LEAVING = timedelta(minutes=5)
+# On a train only this close (along its track) to where it should be by its
+# expected times; without live data only running ahead of it counts.
+POSITION_SLACK = 1500.0
+# Positions in a row that decide: boarding needs this many matching ones,
+# a ride ends after this many that do not match.
+CONFIRM = 2
 
 
 @dataclass(slots=True, frozen=True)
@@ -80,6 +86,9 @@ class Train:
     cancelled: bool = False
     # [latitude, longitude] of its stops from the origin to the destination.
     path: tuple[tuple[float, float], ...] = ()
+    # (metres along ``path``, expected time) of its stops, in order.
+    timing: tuple[tuple[float, datetime], ...] = ()
+    live: bool = False  # the times come from realtime data
 
 
 @dataclass(slots=True)
@@ -97,6 +106,8 @@ class TravelState:
     last: Position | None = None
     at_station_seen: datetime | None = None
     left_at: datetime | None = None  # left the station's radius then
+    pending: str | None = None  # a train matched once after leaving
+    misses: int = 0  # positions in a row away from the train on board
     closest: float | None = None
     closer_at: datetime | None = None
 
@@ -174,7 +185,13 @@ def step(
             and not off_track(here, position.accuracy, train.path)
             and now <= train.arrival + ARRIVAL_GRACE
         ):
-            return replace(prev, distance=to_go, last=position)
+            misses = (
+                0
+                if near_train(here, position.accuracy, train, now)
+                else prev.misses + 1
+            )
+            if misses < CONFIRM:
+                return replace(prev, distance=to_go, last=position, misses=misses)
     new = _place(prev, position, zones, trains)
     if new.state == ON_TRAIN:
         new.arrived = None
@@ -235,19 +252,22 @@ def _place(
                 break
         left_at = prev.left_at or now
         away = distance(here, zone.origin) if zone.origin is not None else None
+        confirmed = train is not None and prev.pending == train.key
         if (
-            train is None
+            not confirmed
             and away is not None
-            and away <= zone.approach_radius
+            and (train is not None or away <= zone.approach_radius)
             and now - left_at <= LEAVING
         ):
+            # Looked for a while; a train found once needs one more match.
             return replace(
                 prev,
                 distance=away,
                 last=position,
                 left_at=left_at,
+                pending=train.key if train is not None else None,
             )
-        if train is not None:
+        if confirmed and train is not None:
             return _changed(
                 prev,
                 TravelState(
@@ -312,6 +332,7 @@ def _train_taken(
         if not train.cancelled
         and start <= train.departure <= end
         and _heading(here, position.accuracy, zone, train)
+        and near_train(here, position.accuracy, train, position.time)
     ]
     if not candidates:
         return None
@@ -339,6 +360,46 @@ def _heading(
         distance(zone.origin, zone.destination) - distance(here, zone.destination)
         >= BOARD_STEP
     )
+
+
+def near_train(
+    here: tuple[float, float], accuracy: float, train: Train, now: datetime
+) -> bool:
+    """Return whether a position fits where the train should be now.
+
+    Within ``POSITION_SLACK`` along its track of the place its expected times
+    give; without live data it may be late, so only being ahead counts.
+    Without a track or times it fits.
+    """
+    expected = _expected_along(train.timing, now)
+    if expected is None or len(train.path) < 2:
+        return True
+    ahead = _along(here, train.path)[0] - expected
+    slack = POSITION_SLACK + accuracy
+    if train.live:
+        return abs(ahead) <= slack
+    return ahead <= slack
+
+
+def _expected_along(
+    timing: Sequence[tuple[float, datetime]], now: datetime
+) -> float | None:
+    """Return how far along its track a train should be (linear in time)."""
+    if len(timing) < 2:
+        return None
+    if now <= timing[0][1]:
+        return timing[0][0]
+    for (a_along, a_time), (b_along, b_time) in pairwise(timing):
+        if now <= b_time:
+            span = (b_time - a_time).total_seconds()
+            part = (now - a_time).total_seconds() / span if span > 0 else 1.0
+            return a_along + (b_along - a_along) * part
+    return timing[-1][0]
+
+
+def along(point: tuple[float, float], path: Sequence[tuple[float, float]]) -> float:
+    """Return how far along a track (metres) the point nearest to it is."""
+    return _along(point, path)[0]
 
 
 def off_track(
@@ -405,6 +466,15 @@ def expire(prev: TravelState, now: datetime, zones: Sequence[Zone] = ()) -> Trav
         and prev.closer_at is not None
         and now - prev.closer_at > APPROACH_TIMEOUT
     )
-    if arrived or timed_out:
-        return _changed(prev, TravelState(state=IDLE, last=prev.last), now)
+    # Left the station and no train found in time (also without a new
+    # position, e.g. at home where the phone rarely sends one).
+    left = (
+        prev.state == AT_STATION
+        and prev.left_at is not None
+        and now - prev.left_at > LEAVING
+    )
+    if arrived or timed_out or left:
+        new = _changed(prev, TravelState(state=IDLE, last=prev.last), now)
+        new.arrived = prev.arrived
+        return new
     return prev

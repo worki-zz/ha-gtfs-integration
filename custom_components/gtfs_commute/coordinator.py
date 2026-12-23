@@ -27,6 +27,9 @@ from .const import (
     CONF_MISSED_BUFFER,
     CONF_NORMAL_INTERVAL,
     CONF_ORIGIN,
+    CONF_PAUSE_ENTITIES,
+    CONF_PAUSE_ZONES,
+    CONF_PERSON,
     CONF_SKIP_NEAREST,
     CONF_SKIP_RIDE,
     CONF_SKIP_STATION,
@@ -46,6 +49,7 @@ from .const import (
     PLATFORM_LOG_SIZE,
     RT_STALE_AFTER,
     STORAGE_VERSION,
+    SUBENTRY_PERSON,
     SUBENTRY_ROUTE,
     TRAVEL_FAST_HOLD,
 )
@@ -135,6 +139,16 @@ class RouteConfig:
         return route_key(self.origin, self.destination)
 
 
+@dataclass(slots=True, frozen=True)
+class PersonSettings:
+    """Settings of one tracked person (a person subentry)."""
+
+    # The automatic follow pauses while any of these is on ...
+    pause_entities: tuple[str, ...] = ()
+    # ... or while the person is in one of these zones.
+    pause_zones: tuple[str, ...] = ()
+
+
 @dataclass(slots=True)
 class StoredState:
     """What is kept between restarts."""
@@ -216,6 +230,15 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
             for subentry in entry.subentries.values()
             if subentry.subentry_type == SUBENTRY_ROUTE
         ]
+        self.person_settings: dict[str, PersonSettings] = {
+            subentry.data[CONF_PERSON]: PersonSettings(
+                pause_entities=tuple(subentry.data.get(CONF_PAUSE_ENTITIES, ())),
+                pause_zones=tuple(subentry.data.get(CONF_PAUSE_ZONES, ())),
+            )
+            for subentry in entry.subentries.values()
+            if subentry.subentry_type == SUBENTRY_PERSON
+            and subentry.data.get(CONF_PERSON)
+        }
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
         )

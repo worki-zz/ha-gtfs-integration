@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
@@ -20,6 +21,7 @@ from custom_components.gtfs_commute.travel import (
     Train,
     TravelState,
     Zone,
+    along,
     distance,
     expire,
     nearest_route,
@@ -97,6 +99,10 @@ def test_approach_station_and_train() -> None:
     assert state.distance < 1
     # Leaves towards Kelenföld when the train leaves: on that train.
     state = step(state, _at(0.15, 12), [ZONE], lambda _r: [TRAIN])
+    # One matching position is not enough yet (a car may pass by).
+    assert state.state == AT_STATION
+    assert state.pending == TRAIN.key
+    state = step(state, _at(0.2, 13), [ZONE], lambda _r: [TRAIN])
     assert state.state == ON_TRAIN
     assert state.train == TRAIN
     # Stays on it while travelling.
@@ -108,7 +114,7 @@ def test_approach_station_and_train() -> None:
 
 
 def test_on_train_ends_after_arrival_time() -> None:
-    state = _run(_at(0, 8), _at(0.15, 12))
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.2, 13))
     assert state.state == ON_TRAIN
     assert expire(state, T0 + timedelta(minutes=44)).state == ON_TRAIN
     assert expire(state, T0 + timedelta(minutes=46)).state == IDLE
@@ -125,7 +131,7 @@ def test_leaving_the_other_way_is_not_a_train() -> None:
 
 def test_train_found_after_a_bad_position() -> None:
     # The first position after leaving is off; the next one is on the track.
-    state = _run(_at(0, 8), _at(0, 11, west=0.008), _at(0.15, 12))
+    state = _run(_at(0, 8), _at(0, 11, west=0.008), _at(0.15, 12), _at(0.2, 13))
     assert state.state == ON_TRAIN
 
 
@@ -138,7 +144,7 @@ def test_leaving_without_a_train() -> None:
     late = Train(
         "t2|20261216", "bia_kel", T0 + timedelta(hours=1), T0 + timedelta(hours=2)
     )
-    state = _run(_at(0, 8), _at(0.15, 12), _at(0.3, 18), trains=[late])
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.2, 13), _at(0.3, 18), trains=[late])
     assert state.state == IDLE
 
 
@@ -146,7 +152,9 @@ def test_cancelled_train_is_not_taken() -> None:
     cancelled = Train(
         "t1|20261216", "bia_kel", TRAIN.departure, TRAIN.arrival, cancelled=True
     )
-    state = _run(_at(0, 8), _at(0.15, 12), _at(0.3, 18), trains=[cancelled])
+    state = _run(
+        _at(0, 8), _at(0.15, 12), _at(0.2, 13), _at(0.3, 18), trains=[cancelled]
+    )
     assert state.state == IDLE
 
 
@@ -245,7 +253,7 @@ ON_TRACK = Train(
 
 def test_boarding_needs_300_m_along_the_track() -> None:
     # 2 km along: on the train.
-    state = _run(_at(0, 8), _at(0.15, 12), trains=[ON_TRACK])
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.2, 13), trains=[ON_TRACK])
     assert state.state == ON_TRAIN
     assert state.train == ON_TRACK
     # Off the track the other way: not the train even if closer to Kelenföld.
@@ -256,11 +264,11 @@ def test_boarding_needs_300_m_along_the_track() -> None:
 def test_boarding_without_track_needs_300_m_closer() -> None:
     # 100 m closer to Kelenföld than the station is: not a train.
     assert _run(_at(0, 8), _at(0.007, 12)).state != ON_TRAIN
-    assert _run(_at(0, 8), _at(0.05, 12)).state == ON_TRAIN
+    assert _run(_at(0, 8), _at(0.05, 12), _at(0.08, 13)).state == ON_TRAIN
 
 
 def test_leaving_the_track_ends_the_train() -> None:
-    state = _run(_at(0, 8), _at(0.15, 12), trains=[ON_TRACK])
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.2, 13), trains=[ON_TRACK])
     assert state.state == ON_TRAIN
     # Beside the track, 300 m off it: still on the train.
     near = Position(MID[0] + 0.0027, MID[1], 20, T0 + timedelta(minutes=18))
@@ -274,7 +282,7 @@ def test_leaving_the_track_ends_the_train() -> None:
 
 
 def test_arrival_not_before_the_arrival_time() -> None:
-    state = _run(_at(0, 8), _at(0.15, 12))
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.2, 13))
     # In the destination's zone before the train's arrival: still on board.
     state = step(state, _at(0.98, 28), [ZONE], lambda _r: [TRAIN])
     assert state.state == ON_TRAIN
@@ -291,14 +299,14 @@ def test_arrival_not_before_the_arrival_time() -> None:
 
 
 def test_arrival_by_position() -> None:
-    state = _run(_at(0, 8), _at(0.15, 12), _at(1, 31))
+    state = _run(_at(0, 8), _at(0.15, 12), _at(0.2, 13), _at(1, 31))
     assert state.state == IDLE
     assert state.arrived == ("bia_kel", T0 + timedelta(minutes=31))
 
 
 def test_train_leaving_later_than_expected() -> None:
     # Expected at 7:10 (no realtime about the delay), left at 7:17.
-    state = _run(_at(0, 8), _at(0, 16), _at(0.15, 19))
+    state = _run(_at(0, 8), _at(0, 16), _at(0.15, 19), _at(0.2, 20))
     assert state.state == ON_TRAIN
     assert state.train == TRAIN
 
@@ -311,7 +319,9 @@ def test_next_train_when_the_first_was_missed() -> None:
         T0 + timedelta(minutes=40),
     )
     # At the station since 7:08, the 7:10 missed, took the 7:20.
-    state = _run(_at(0, 8), _at(0, 19), _at(0.15, 22), trains=[TRAIN, later])
+    state = _run(
+        _at(0, 8), _at(0, 19), _at(0.15, 22), _at(0.2, 23), trains=[TRAIN, later]
+    )
     assert state.train == later
 
 
@@ -347,6 +357,7 @@ def test_boarding_on_another_route_from_the_station() -> None:
     assert (state.state, state.route) == (AT_STATION, "kel_bia")
     # 1.5 km towards Déli on its track: the Déli route's train.
     state = step(state, at(KEL[0] + 0.0135, KEL[1] + 0.0016, 12), zones, trains)
+    state = step(state, at(KEL[0] + 0.018, KEL[1] + 0.002, 13), zones, trains)
     assert (state.state, state.route) == (ON_TRAIN, "kel_deli")
     assert state.train == to_deli
 
@@ -367,11 +378,73 @@ def test_staying_on_the_train_after_the_destination() -> None:
         return [on] if route == "kel_deli" else [TRAIN]
 
     state = TravelState()
-    for position in (_at(0, 8), _at(0.15, 12), _at(1, 30)):
+    for position in (_at(0, 8), _at(0.15, 12), _at(0.2, 13), _at(1, 30)):
         state = step(state, position, zones, trains)
     # Arrived at Kelenföld (at the station of the Déli route) ...
     assert (state.state, state.route) == (AT_STATION, "kel_deli")
     # ... and on towards Déli with the same train: its ride.
     north = Position(KEL[0] + 0.0135, KEL[1] + 0.0016, 20, T0 + timedelta(minutes=33))
     state = step(state, north, zones, trains)
+    north = Position(KEL[0] + 0.018, KEL[1] + 0.002, 20, T0 + timedelta(minutes=34))
+    state = step(state, north, zones, trains)
     assert (state.state, state.route) == (ON_TRAIN, "kel_deli")
+
+
+def test_leaving_ends_without_a_new_position() -> None:
+    # Left the station on foot; home, the phone sends no more positions.
+    state = _run(_at(0, 8), _at(0, 12, west=0.02))
+    assert state.state == AT_STATION
+    assert expire(state, T0 + timedelta(minutes=17)).state == AT_STATION
+    assert expire(state, T0 + timedelta(minutes=18)).state == IDLE
+    # Still at the station (not left): nothing ends.
+    waiting = _run(_at(0, 8))
+    assert expire(waiting, T0 + timedelta(hours=2)).state == AT_STATION
+
+
+def _timed(live: bool) -> Train:
+    """ON_TRACK with times: leaves at 7:10, at Kelenföld at 7:30."""
+    length = along(KEL, ON_TRACK.path)
+    return replace(
+        ON_TRACK,
+        timing=((0.0, TRAIN.departure), (length, TRAIN.arrival)),
+        live=live,
+    )
+
+
+def test_car_ahead_of_the_train_is_not_on_it() -> None:
+    train = _timed(live=True)
+    # 7:12 and 7:13 the train is ~1.5-2 km along; a car on the motorway is
+    # already 5-6 km along.
+    state = _run(_at(0, 8), _at(0.4, 12), _at(0.45, 13), trains=[train])
+    assert state.state != ON_TRAIN
+    # Where the train is: on it.
+    state = _run(_at(0, 8), _at(0.1, 12), _at(0.15, 13), trains=[train])
+    assert state.state == ON_TRAIN
+
+
+def test_ride_ends_away_from_the_train() -> None:
+    train = _timed(live=True)
+    state = _run(_at(0, 8), _at(0.1, 12), _at(0.15, 13), trains=[train])
+    assert state.state == ON_TRAIN
+    # Stopped near the track (a car at a red light) while the train goes on:
+    # one position is not enough, two are.
+    state = step(state, _at(0.15, 18), [ZONE], lambda _r: [train])
+    assert state.state == ON_TRAIN
+    assert state.misses == 1
+    state = step(state, _at(0.16, 20), [ZONE], lambda _r: [train])
+    assert state.state != ON_TRAIN
+
+
+def test_late_train_without_live_data_may_be_behind() -> None:
+    train = _timed(live=False)
+    state = _run(_at(0, 8), _at(0.1, 12), _at(0.15, 13), trains=[train])
+    assert state.state == ON_TRAIN
+    # 10 minutes late (behind where it should be), no live data: still on it.
+    state = step(state, _at(0.3, 24), [ZONE], lambda _r: [train])
+    state = step(state, _at(0.35, 25), [ZONE], lambda _r: [train])
+    assert state.state == ON_TRAIN
+    # Far ahead of it (faster than the train): not on it.
+    state = _run(_at(0, 8), _at(0.1, 12), _at(0.15, 13), trains=[train])
+    state = step(state, _at(0.6, 15), [ZONE], lambda _r: [train])
+    state = step(state, _at(0.65, 16), [ZONE], lambda _r: [train])
+    assert state.state != ON_TRAIN

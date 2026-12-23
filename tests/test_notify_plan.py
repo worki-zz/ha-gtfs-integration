@@ -305,6 +305,10 @@ def test_payload_per_os() -> None:
     assert android["data"]["color"] == RED
     assert android["data"]["alert_once"] is True
     assert android["data"]["group"] == item.tag
+    assert android["data"]["actions"] == [
+        {"action": f"GTFS_COMMUTE_STOP_{item.tag}", "title": "Stop following"}
+    ]
+    assert "actions" not in ios["data"]
     assert android["data"]["clickAction"] == "/lovelace/trains"
     assert "progress" not in android["data"]
     # Without a status line the time gets its own line.

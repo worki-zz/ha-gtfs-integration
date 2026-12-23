@@ -45,6 +45,9 @@ from .const import (
     CONF_NOTIFY_PATH,
     CONF_NOTIFY_PERSONS,
     CONF_ORIGIN,
+    CONF_PAUSE_ENTITIES,
+    CONF_PAUSE_ZONES,
+    CONF_PERSON,
     CONF_PERSONS,
     CONF_PROVIDER,
     CONF_STATION_RADIUS,
@@ -60,6 +63,7 @@ from .const import (
     MAX_DEPARTURES,
     MIN_FAST_INTERVAL,
     PERSON_FIELDS,
+    SUBENTRY_PERSON,
     SUBENTRY_ROUTE,
 )
 from .providers import PROVIDERS, Provider
@@ -116,8 +120,8 @@ class GtfsCommuteConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
-        """Routes are subentries of the feed."""
-        return {SUBENTRY_ROUTE: RouteSubentryFlow}
+        """Routes and people's settings are subentries of the feed."""
+        return {SUBENTRY_ROUTE: RouteSubentryFlow, SUBENTRY_PERSON: PersonSubentryFlow}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -355,6 +359,70 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     )
                     for field, skip_key in PERSON_FIELDS
                 },
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+
+class PersonSubentryFlow(ConfigSubentryFlow):
+    """Settings of one tracked person: when the automatic follow pauses."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add a person's settings."""
+        return await self._async_person_form("user", user_input)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a person's settings."""
+        return await self._async_person_form("reconfigure", user_input)
+
+    async def _async_person_form(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> SubentryFlowResult:
+        entry = self._get_entry()
+        errors: dict[str, str] = {}
+        current = self._get_reconfigure_subentry() if step_id == "reconfigure" else None
+        if user_input is not None:
+            person = user_input[CONF_PERSON]
+            taken = any(
+                subentry.subentry_type == SUBENTRY_PERSON
+                and subentry.data.get(CONF_PERSON) == person
+                and (current is None or subentry.subentry_id != current.subentry_id)
+                for subentry in entry.subentries.values()
+            )
+            if taken:
+                errors[CONF_PERSON] = "person_exists"
+            else:
+                data = {
+                    CONF_PERSON: person,
+                    CONF_PAUSE_ENTITIES: list(user_input.get(CONF_PAUSE_ENTITIES, [])),
+                    CONF_PAUSE_ZONES: list(user_input.get(CONF_PAUSE_ZONES, [])),
+                }
+                state = self.hass.states.get(person)
+                title = state.name if state is not None else person
+                if current is not None:
+                    return self.async_update_and_abort(
+                        entry, current, data=data, title=title
+                    )
+                return self.async_create_entry(title=title, data=data)
+        defaults: dict[str, Any] = user_input or (
+            dict(current.data) if current is not None else {}
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_PERSON, default=defaults.get(CONF_PERSON, vol.UNDEFINED)
+                ): EntitySelector(EntitySelectorConfig(domain="person")),
+                vol.Optional(
+                    CONF_PAUSE_ENTITIES,
+                    default=defaults.get(CONF_PAUSE_ENTITIES, []),
+                ): EntitySelector(EntitySelectorConfig(multiple=True)),
+                vol.Optional(
+                    CONF_PAUSE_ZONES, default=defaults.get(CONF_PAUSE_ZONES, [])
+                ): EntitySelector(EntitySelectorConfig(domain="zone", multiple=True)),
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
