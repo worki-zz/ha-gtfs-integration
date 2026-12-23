@@ -43,20 +43,14 @@
             "station_radius": "Állomás körzete",
             "approach_radius": "Közeledés körzete",
             "delay_threshold": "Hangot adó késésváltozás",
-            "missed_buffer": "Lekésett vonat ennyi után",
-            "preferred": "Legközelebbi állomásként",
-            "station_notify": "Állomási értesítés",
-            "ride_notify": "Menet értesítés"
+            "missed_buffer": "Lekésett vonat ennyi után"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
             "station_radius": "Az indulási állomás ennyi méteres körzetében a figyelt személy az állomáson van.",
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
-            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
-            "preferred": "A kártya nekik ezt az útvonalat mutatja, ha ez a legközelebbi állomás.",
-            "station_notify": "Élő értesítés a következő vonatról közeledéskor és az állomáson.",
-            "ride_notify": "Élő értesítés a menetről a felszállástól az érkezésig."
+            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra."
           }
         },
         "reconfigure": {
@@ -69,20 +63,14 @@
             "station_radius": "Állomás körzete",
             "approach_radius": "Közeledés körzete",
             "delay_threshold": "Hangot adó késésváltozás",
-            "missed_buffer": "Lekésett vonat ennyi után",
-            "preferred": "Legközelebbi állomásként",
-            "station_notify": "Állomási értesítés",
-            "ride_notify": "Menet értesítés"
+            "missed_buffer": "Lekésett vonat ennyi után"
           },
           "data_description": {
             "departures": "Ennyi vonat kerül a szenzor departures attribútumába. Többet az Indulások lekérése művelettel kaphatsz.",
             "station_radius": "Az indulási állomás ennyi méteres körzetében a figyelt személy az állomáson van.",
             "approach_radius": "Ennyi méteren belül az indulási állomás felé haladás közeledésnek számít.",
             "delay_threshold": "Az élő értesítés hangot ad, ha a késés legalább ennyi percet változik.",
-            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra.",
-            "preferred": "A kártya nekik ezt az útvonalat mutatja, ha ez a legközelebbi állomás.",
-            "station_notify": "Élő értesítés a következő vonatról közeledéskor és az állomáson.",
-            "ride_notify": "Élő értesítés a menetről a felszállástól az érkezésig."
+            "missed_buffer": "Ennyi perccel a vonat indulása után vált az élő értesítés a következő vonatra."
           }
         }
       },
@@ -142,7 +130,6 @@
           "fast_interval": "Sűrű frissítés",
           "fast_duration": "Sűrű frissítés időtartama",
           "persons": "Figyelt személyek",
-          "notify_persons": "Élő értesítések",
           "notify_path": "Értesítés megnyitja"
         },
         "data_description": {
@@ -150,18 +137,25 @@
           "fast_interval": "Két letöltés között eltelt másodpercek, amíg a Sűrű frissítés kapcsoló be van kapcsolva (legalább 15).",
           "fast_duration": "Ennyi perc után kapcsol ki a Sűrű frissítés kapcsoló. Újbóli bekapcsolásra az idő elölről indul.",
           "persons": "Utazási állapotuk (közeledik, állomáson, vonaton) szenzort kap, és utazás közben sűrű frissítést tart. A személy helye kell hozzá (Companion app).",
-          "notify_persons": "Ők kapnak Live Activityt (iOS) vagy Live Update-et (Android) a Companion appban, amikor az állomáshoz közelednek, az állomáson vannak és a vonaton ülnek.",
           "notify_path": "Az értesítésre koppintva megnyíló dashboard útvonal, például /lovelace/trains."
         }
       },
       "person": {
         "title": "{name} beállításai",
-        "description": "Mikor szünetel az automatikus (hely szerinti) követés. A kézzel indított követés (csengő, vonat követése) ilyenkor is működik.",
+        "description": "A személy beállításai. A szüneteltetés csak az automatikus (hely szerinti) követést állítja meg; a kézzel indított követés (csengő, vonat követése) ilyenkor is működik.",
         "data": {
+          "live_notifications": "Élő értesítések",
+          "nearest_routes": "Legközelebbi állomásként",
+          "station_routes": "Állomási értesítés",
+          "ride_routes": "Menet értesítés",
           "pause_entities": "Követés szünetel, ha a szenzor be van kapcsolva",
           "pause_zones": "Követés szünetel ezekben a zónákban"
         },
         "data_description": {
+          "live_notifications": "Live Activity (iOS) vagy Live Update (Android) a Companion appban közeledéskor, az állomáson és a vonaton.",
+          "nearest_routes": "A kártya ezeket az útvonalakat mutatja, ha az állomásuk a legközelebbi.",
+          "station_routes": "Élő értesítés a következő vonatról közeledéskor és az állomáson.",
+          "ride_routes": "Élő értesítés a menetről a felszállástól az érkezésig.",
           "pause_entities": "Amíg ezek közül bármelyik be van kapcsolva (például autós jelenlétszenzor), nincs vonat- vagy állomásfelismerés.",
           "pause_zones": "Amíg a személy ezen zónák valamelyikében van (például Otthon)."
         }

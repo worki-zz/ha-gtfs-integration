@@ -97,8 +97,7 @@ are on.
 
 ## Live notifications
 
-People in the feed's **Live notifications for** option (by default everyone
-tracked) get a Live Activity (iOS) or a Live Update (Android 16+) on their
+People with **Live notifications** on in their settings (on by default) get a Live Activity (iOS) or a Live Update (Android 16+) on their
 Companion app while they travel. Their phones are found from the person's
 device trackers; nothing else to set up.
 
@@ -129,18 +128,24 @@ Android notification; iOS Live Activities take no buttons) keeps it off for
 that route until you board a train, are at another route's station, or are
 away from it for 30 minutes.
 
-A **Person** entry of the feed (one per tracked person) pauses the automatic
-follow: **Pause follow when sensor is on** (any number of entities, for
-example a car presence sensor) and **Pause follow in zones** (for example
-Home). Meanwhile the Travel sensor stays `idle`; a follow started by hand
-still works.
+### Person settings
 
-Each route lists, per tracked person (everyone by default): **Show as
-nearest** (the card's default view picks the route when its station is the
-nearest), **Station notification** (approaching and at the station) and
-**Ride notification** (from boarding to arrival). A route with only the ride
-ticked, for example Budapest-Kelenföld → Budapest-Déli, is followed only on
-the train; at a station with several routes the station notification comes
+The feed's **Configure** button shows, after the first page, one page per
+tracked person:
+
+| Setting | What it does |
+| --- | --- |
+| **Live notifications** | Live notifications on the Companion app (on by default) |
+| **Show as nearest** | Routes the card's default view picks when their station is the nearest |
+| **Station notification** | Routes notified while approaching and at the station |
+| **Ride notification** | Routes notified from boarding to arrival |
+| **Pause follow when sensor is on** | Any number of entities, for example a car presence sensor |
+| **Pause follow in zones** | For example Home |
+
+Every route is ticked by default, a new route too. While a pause is on, the
+Travel sensor stays `idle`; a follow started by hand still works. A route
+with only the ride ticked, for example Budapest-Kelenföld →
+Budapest-Déli, is followed only on the train; at a station with several routes the station notification comes
 from one that has it. Leaving a station checks every route from it: the
 train whose track you are on counts, also the same train going on after
 your arrival station.

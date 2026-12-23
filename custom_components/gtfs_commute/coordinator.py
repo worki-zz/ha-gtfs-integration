@@ -163,6 +163,15 @@ class StoredState:
     live_tags: dict[str, str] = field(default_factory=dict)
 
 
+def _left_out(entry: ConfigEntry, route: str, key: str) -> tuple[str, ...]:
+    """Return the people whose settings leave a route out of a list."""
+    return tuple(
+        person
+        for person, settings in entry.options.get(CONF_PERSON_SETTINGS, {}).items()
+        if route in settings.get(key, ())
+    )
+
+
 class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
     """Refreshes the realtime feed and keeps the timetable and departures.
 
@@ -222,9 +231,9 @@ class GtfsCommuteCoordinator(DataUpdateCoordinator[RealtimeFeed | None]):
                 missed_buffer=subentry.data.get(
                     CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER
                 ),
-                skip_nearest=tuple(subentry.data.get(CONF_SKIP_NEAREST, ())),
-                skip_station=tuple(subentry.data.get(CONF_SKIP_STATION, ())),
-                skip_ride=tuple(subentry.data.get(CONF_SKIP_RIDE, ())),
+                skip_nearest=_left_out(entry, subentry.subentry_id, CONF_SKIP_NEAREST),
+                skip_station=_left_out(entry, subentry.subentry_id, CONF_SKIP_STATION),
+                skip_ride=_left_out(entry, subentry.subentry_id, CONF_SKIP_RIDE),
             )
             for subentry in entry.subentries.values()
             if subentry.subentry_type == SUBENTRY_ROUTE

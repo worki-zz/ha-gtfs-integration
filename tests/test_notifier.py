@@ -734,8 +734,55 @@ async def test_pause_by_sensor_and_zone(
     _person(hass, 47.6, 18.5)
     hass.states.async_set("binary_sensor.kristof_car", "on")
     hass.states.async_set("zone.home", "0", {"persons": []})
+    settings = {
+        "pause_entities": ["binary_sensor.kristof_car"],
+        "pause_zones": ["zone.home"],
+    }
+    await _setup(
+        hass,
+        config_entry,
+        {
+            "persons": ["person.kristof"],
+            "person_settings": {"person.kristof": settings},
+        },
+    )
+    coordinator = config_entry.runtime_data
+    tracker = coordinator.tracker
+    assert tracker is not None
+    # In the car: at the station nothing is recognised.
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert tracker.states["person.kristof"].state == "idle"
+    assert calls == []
+    # Out of the car: recognised (no new position needed).
+    hass.states.async_set("binary_sensor.kristof_car", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    _person(hass, BIA[0] + 0.0001, BIA[1])
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert tracker.states["person.kristof"].state == AT_STATION
+
+
+async def test_move_person_settings(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The settings of 0.8.18 (person subentry, route lists) move to options."""
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    hass.states.async_set("binary_sensor.kristof_car", "on")
+    hass.states.async_set("zone.home", "0", {"persons": []})
+    first = next(iter(config_entry.subentries.values()))
+    old_route = ConfigSubentry(
+        data=MappingProxyType({**first.data, "skip_ride": ["person.kristof"]}),
+        subentry_id=first.subentry_id,
+        subentry_type=first.subentry_type,
+        title=first.title,
+        unique_id=first.unique_id,
+    )
     config_entry.subentries = {
         **config_entry.subentries,
+        first.subentry_id: old_route,
         "person1": ConfigSubentry(
             data=MappingProxyType(
                 {
@@ -751,7 +798,18 @@ async def test_pause_by_sensor_and_zone(
         ),
     }
     await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    assert config_entry.options["person_settings"] == {
+        "person.kristof": {
+            "pause_entities": ["binary_sensor.kristof_car"],
+            "pause_zones": ["zone.home"],
+            "skip_ride": [first.subentry_id],
+        }
+    }
+    assert "person1" not in config_entry.subentries
+    assert "skip_ride" not in config_entry.subentries[first.subentry_id].data
     coordinator = config_entry.runtime_data
+    route = next(r for r in coordinator.routes if r.subentry_id == first.subentry_id)
+    assert route.skip_ride == ("person.kristof",)
     tracker = coordinator.tracker
     assert tracker is not None
     # In the car: at the station nothing is recognised.

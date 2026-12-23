@@ -43,20 +43,14 @@
             "station_radius": "Station radius",
             "approach_radius": "Approaching radius",
             "delay_threshold": "Delay change that sounds",
-            "missed_buffer": "Missed train after",
-            "preferred": "Show as nearest",
-            "station_notify": "Station notification",
-            "ride_notify": "Ride notification"
+            "missed_buffer": "Missed train after"
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
             "station_radius": "Within this distance of the departure station a tracked person is at the station (metres).",
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
-            "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "preferred": "The card shows this route for these people when its station is the nearest.",
-            "station_notify": "Live notification of the next train while approaching and at the station.",
-            "ride_notify": "Live notification of the ride from boarding to arrival."
+            "missed_buffer": "Minutes after a train left before the live notification moves on to the next train."
           }
         },
         "reconfigure": {
@@ -69,20 +63,14 @@
             "station_radius": "Station radius",
             "approach_radius": "Approaching radius",
             "delay_threshold": "Delay change that sounds",
-            "missed_buffer": "Missed train after",
-            "preferred": "Show as nearest",
-            "station_notify": "Station notification",
-            "ride_notify": "Ride notification"
+            "missed_buffer": "Missed train after"
           },
           "data_description": {
             "departures": "Trains in the sensor's departures attribute. More are available with the Get departures action.",
             "station_radius": "Within this distance of the departure station a tracked person is at the station (metres).",
             "approach_radius": "Heading for the departure station within this distance counts as approaching it (metres).",
             "delay_threshold": "Live notifications make a sound when the delay changes by at least this many minutes.",
-            "missed_buffer": "Minutes after a train left before the live notification moves on to the next train.",
-            "preferred": "The card shows this route for these people when its station is the nearest.",
-            "station_notify": "Live notification of the next train while approaching and at the station.",
-            "ride_notify": "Live notification of the ride from boarding to arrival."
+            "missed_buffer": "Minutes after a train left before the live notification moves on to the next train."
           }
         }
       },
@@ -142,7 +130,6 @@
           "fast_interval": "Fast refresh",
           "fast_duration": "Fast refresh lasts",
           "persons": "Tracked people",
-          "notify_persons": "Live notifications for",
           "notify_path": "Notification opens"
         },
         "data_description": {
@@ -150,18 +137,25 @@
           "fast_interval": "Seconds between two downloads while the Fast refresh switch is on (at least 15).",
           "fast_duration": "Minutes until the Fast refresh switch turns off. Turning it on again starts the time again.",
           "persons": "Their travel state (approaching, at the station, on a train) gets a sensor and keeps fast refresh on while they travel. Needs the location of the person (Companion app).",
-          "notify_persons": "These people get a Live Activity (iOS) or Live Update (Android) on their Companion app while approaching the station, at the station and on the train.",
           "notify_path": "Dashboard path a tap on the notification opens, for example /lovelace/trains."
         }
       },
       "person": {
         "title": "Settings of {name}",
-        "description": "When the automatic follow (by location) pauses. A follow started by hand (bell, Follow this train) still works.",
+        "description": "Settings of this person. Pausing stops only the automatic follow (by location); a follow started by hand (bell, Follow this train) still works.",
         "data": {
+          "live_notifications": "Live notifications",
+          "nearest_routes": "Show as nearest",
+          "station_routes": "Station notification",
+          "ride_routes": "Ride notification",
           "pause_entities": "Pause follow when sensor is on",
           "pause_zones": "Pause follow in zones"
         },
         "data_description": {
+          "live_notifications": "A Live Activity (iOS) or Live Update (Android) on the Companion app while approaching the station, at the station and on the train.",
+          "nearest_routes": "The card shows these routes when their station is the nearest.",
+          "station_routes": "Live notification of the next train while approaching and at the station.",
+          "ride_routes": "Live notification of the ride from boarding to arrival.",
           "pause_entities": "While any of these is on (for example a car presence sensor), no train or station is recognised.",
           "pause_zones": "While the person is in one of these zones (for example Home)."
         }
