@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On a train also needs to be where the train is: from its expected times (with live delays) along its track, within 1.5 km; without live data the train may be late, so only being ahead of it counts. Boarding needs two positions in a row that match, and a ride ends after two in a row that do not. A car next to the tracks (road 1, M1, Budaörsi út, Alkotás út) no longer counts as a train, or soon stops counting.
+- Person settings (new **Person** entry of the feed): **Pause follow when sensor is on** (any number of entities, for example a car presence sensor) and **Pause follow in zones** (for example Home). Meanwhile no station or train is recognised; a follow started by hand still works.
+- Turning the follow off (bell, or the new **Stop following** button on the Android notification) keeps it off for that route until you board a train, are at another route's station, or are away from it for 30 minutes; it no longer comes back at home or after a GPS jump.
 - Fix: after leaving a station without a train, the travel state stayed *at the station* until the phone sent a new position (at home that can take hours), so the station notification and the card stayed on. The 5 minutes now end on time.
 
 ## 0.8.17

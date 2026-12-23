@@ -281,3 +281,38 @@ async def test_options_persons(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert config_entry.options["persons"] == ["person.kristof"]
+
+
+async def test_person_settings(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    config_entry.add_to_hass(hass)
+    hass.states.async_set("person.kristof", "home", {"friendly_name": "Kristóf"})
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "person"), context={"source": SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            "person": "person.kristof",
+            "pause_entities": ["binary_sensor.car"],
+            "pause_zones": ["zone.home"],
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kristóf"
+    assert result["data"] == {
+        "person": "person.kristof",
+        "pause_entities": ["binary_sensor.car"],
+        "pause_zones": ["zone.home"],
+    }
+    await hass.async_block_till_done(wait_background_tasks=True)
+    # One settings entry per person.
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "person"), context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"person": "person.kristof"}
+    )
+    assert result["errors"] == {"person": "person_exists"}

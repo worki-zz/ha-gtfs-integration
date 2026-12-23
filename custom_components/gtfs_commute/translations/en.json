@@ -94,6 +94,46 @@
       "abort": {
         "reconfigure_successful": "The route was changed."
       }
+    },
+    "person": {
+      "entry_type": "Person",
+      "initiate_flow": {
+        "user": "Add person settings"
+      },
+      "step": {
+        "user": {
+          "title": "Person settings",
+          "description": "When the automatic follow (by location) of a tracked person pauses. A follow started by hand (bell, Follow this train) still works.",
+          "data": {
+            "person": "Person",
+            "pause_entities": "Pause follow when sensor is on",
+            "pause_zones": "Pause follow in zones"
+          },
+          "data_description": {
+            "pause_entities": "While any of these is on (for example a car presence sensor), no train or station is recognised.",
+            "pause_zones": "While the person is in one of these zones (for example Home)."
+          }
+        },
+        "reconfigure": {
+          "title": "Change person settings",
+          "description": "When the automatic follow (by location) of a tracked person pauses. A follow started by hand (bell, Follow this train) still works.",
+          "data": {
+            "person": "Person",
+            "pause_entities": "Pause follow when sensor is on",
+            "pause_zones": "Pause follow in zones"
+          },
+          "data_description": {
+            "pause_entities": "While any of these is on (for example a car presence sensor), no train or station is recognised.",
+            "pause_zones": "While the person is in one of these zones (for example Home)."
+          }
+        }
+      },
+      "error": {
+        "person_exists": "This person already has settings."
+      },
+      "abort": {
+        "reconfigure_successful": "Settings changed."
+      }
     }
   },
   "entity": {

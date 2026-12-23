@@ -42,6 +42,9 @@ CHANGED_PLATFORM = timedelta(minutes=3)
 
 CHANNEL = "Train updates"
 TAG_PREFIX = "gtfs_commute"
+# The button that turns the follow off, and its action (with the item's tag).
+STOP_TITLE = "Stop following"
+STOP_ACTION = "GTFS_COMMUTE_STOP_"
 MAX_TAG = 64
 CLEAR = "clear_notification"
 
@@ -174,6 +177,11 @@ class Memory:
     announced: str | None = None
     cancelled: bool = False
     changed_until: datetime | None = None  # platform change icon until then
+
+
+def stop_action(tag: str) -> str:
+    """Return the action of an item's stop button."""
+    return f"{STOP_ACTION}{tag}"
 
 
 def tag_for(person: str, route: str, item: str) -> str:
@@ -526,6 +534,9 @@ def payload(
             "group": item.tag,
             "importance": "high",
             "sticky": True,
+            # Same as turning the follow off on the card (iOS Live Activities
+            # take no buttons).
+            "actions": [{"action": stop_action(item.tag), "title": STOP_TITLE}],
         }
         if item.progress is not None:
             data["progress"], data["progress_max"] = item.progress

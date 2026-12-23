@@ -8,7 +8,7 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util, slugify
@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util, slugify
 from .departures import Departure
 from .notify_plan import (
     STATION,
+    STOP_ACTION,
     TRAIN,
     WAY,
     Clear,
@@ -42,6 +43,8 @@ ARRIVED_AFTER = timedelta(minutes=2)
 # After getting off, no waiting notification at that station for this long
 # (unless the route is followed with the bell).
 ARRIVAL_QUIET = timedelta(minutes=15)
+# A follow turned off by hand ends after this long away from its route.
+MUTE_AWAY = timedelta(minutes=30)
 
 
 @dataclass(slots=True, frozen=True)
@@ -102,6 +105,32 @@ class Target:
     manual: bool = False  # followed by hand (bell, Follow this train, action)
 
 
+@dataclass(slots=True)
+class Muted:
+    """The automatic follow a person turned off by hand.
+
+    It stays off for that route (or train) until the person boards a train,
+    is at or near another route's station, or is away from it a while.
+    """
+
+    route: str
+    train: str | None
+    away: datetime | None = None  # no automatic situation since then
+
+    def covers(self, auto: Target) -> bool:
+        """Return whether this situation is turned off."""
+        return auto.route == self.route and auto.train == self.train
+
+    def keep(self, auto: Target | None, now: datetime) -> bool:
+        """Return whether it stays off (and note the time away)."""
+        if auto is None:
+            if self.away is None:
+                self.away = now
+            return now - self.away <= MUTE_AWAY
+        self.away = None
+        return self.covers(auto)
+
+
 class LiveNotifier:
     """Live notifications of the people of one feed."""
 
@@ -126,12 +155,15 @@ class LiveNotifier:
         self.arrived: dict[str, tuple[str, datetime]] = {}
         # person -> the automatic (location based) follow turned off by hand,
         # as (route, train key or None); kept while that situation lasts.
-        self.muted: dict[str, tuple[str, str | None]] = {}
+        self.muted: dict[str, Muted] = {}
 
     @callback
     def async_start(self) -> CALLBACK_TYPE:
         """Follow travel states and departures; returns the stop function."""
-        removers = [self.coordinator.async_add_listener(self.async_update)]
+        removers = [
+            self.coordinator.async_add_listener(self.async_update),
+            self.hass.bus.async_listen("mobile_app_notification_action", self._action),
+        ]
         if self.coordinator.tracker is not None:
             removers.append(
                 self.coordinator.tracker.async_add_listener(self.async_update)
@@ -165,12 +197,26 @@ class LiveNotifier:
             self.riding.discard(person)
             auto = self.automatic(person, now)
             if auto is not None:
-                self.muted[person] = (auto.route, auto.train)
+                self.muted[person] = Muted(auto.route, auto.train)
         else:
             self.muted.pop(person, None)
             self.follows[person] = (route, until, train)
         # The Travel sensors show the followed train; this also runs async_update.
         self.coordinator.async_update_listeners()
+
+    @callback
+    def _action(self, event: Event) -> None:
+        """Stop following when the notification's button is pressed."""
+        action = str(event.data.get("action", ""))
+        if not action.startswith(STOP_ACTION):
+            return
+        tag = action.removeprefix(STOP_ACTION)
+        for person, memory in self.memory.items():
+            if memory.tag == tag:
+                target = self.target(person, dt_util.utcnow())
+                route = target.route if target is not None else ""
+                self.async_follow(person, route, None)
+                return
 
     def following(self, person: str) -> tuple[str, str | None] | None:
         """Return the route and train a person follows, if any.
@@ -284,7 +330,8 @@ class LiveNotifier:
             # A followed train: waited for until it leaves, then its ride.
             return Target(route, key, None if key else STATION, manual=True)
         auto = self.automatic(person, now)
-        if auto is None or self.muted.get(person) == (auto.route, auto.train):
+        muted = self.muted.get(person)
+        if auto is None or (muted is not None and muted.covers(auto)):
             return None
         return auto
 
@@ -327,8 +374,8 @@ class LiveNotifier:
         """Return what a person is doing, if it needs a notification."""
         muted = self.muted.get(person)
         auto = self.automatic(person, now)
-        if muted is not None and (auto is None or muted != (auto.route, auto.train)):
-            # The situation turned off by hand is over.
+        if muted is not None and not muted.keep(auto, now):
+            # The route turned off by hand is over.
             del self.muted[person]
         if self._boarded_followed(person) is not None:
             # Boarded what was followed: the follow ends, the ride is shown.
@@ -537,8 +584,8 @@ class LiveNotifier:
                 for person, (route, until, train) in self.follows.items()
             },
             "muted": {
-                person: {"route": route, "train": train}
-                for person, (route, train) in self.muted.items()
+                person: {"route": muted.route, "train": muted.train}
+                for person, muted in self.muted.items()
             },
             "items": {
                 person: {"tag": memory.tag, "phase": memory.phase}

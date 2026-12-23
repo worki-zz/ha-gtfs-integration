@@ -24,12 +24,12 @@ build; release every phase as soon as it can be tested.
 | `coordinator.py` | `GtfsCommuteCoordinator`: realtime refresh (keeps the last good feed), fast mode (stored `fast_until`), static check and download, stored state, platform log |
 | `sensor.py` | Next departure per route (subentry); feed status sensors |
 | `travel.py` | Pure: a person's travel state machine (`step` on a position, `expire` as time passes) |
-| `tracker.py` | `TravelTracker`: follows the feed's `person` entities, keeps fast refresh on while anyone travels |
+| `tracker.py` | `TravelTracker`: follows the feed's `person` entities (paused by their Person settings), builds each train's track and expected positions, keeps fast refresh on while anyone travels |
 | `notify_plan.py` | Pure: what a person's live notification shows and when it sounds (`plan`), and its iOS / Android `payload` |
 | `notifier.py` | `LiveNotifier`: finds the person's Companion apps, builds the situation from travel and departures, sends and clears; `follow_route` |
 | `switch.py` | Fast refresh switch of a feed (`coordinator.async_start_fast` / `async_stop_fast`) |
 | `services.py` (+ `services.yaml`) | Actions `fast_refresh`, `get_departures` (response only, time window), `get_train` (a train's stops) and `follow_route` (a route or one train) |
-| `config_flow.py` | Feed (provider + key, reconfigure), its options (intervals, fast refresh length) and route subentries (stations, departures listed) |
+| `config_flow.py` | Feed (provider + key, reconfigure), its options (intervals, fast refresh length), route subentries (stations, departures listed, per-person roles) and person subentries (pause sensors and zones) |
 | `diagnostics.py` | Health, routes, departures, platform log |
 | `frontend_setup.py` | Serves the card (`frontend/`, built, git-ignored) and loads it on every dashboard |
 | `translations/en.json`, `hu.json` | UI strings (keep both in step) |

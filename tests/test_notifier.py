@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
+from types import MappingProxyType
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -26,6 +28,7 @@ from custom_components.gtfs_commute.travel import (
     Position,
     Train,
     TravelState,
+    along,
     distance,
     step,
 )
@@ -127,6 +130,7 @@ async def test_automatic_follow_shown_and_turned_off(
     hass: HomeAssistant,
     feed_mock: AiohttpClientMocker,
     config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     calls = _phone(hass, "Android")
     _person(hass, 47.6, 18.5)
@@ -161,9 +165,18 @@ async def test_automatic_follow_shown_and_turned_off(
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls) == sent
 
-    # ... until the situation changes: away and back, it is on again.
+    # ... also away and back soon (home, or a GPS jump) ...
     _person(hass, 47.6, 18.5)
     await hass.async_block_till_done(wait_background_tasks=True)
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == sent
+    # ... until away from the route for 30 minutes.
+    _person(hass, 47.6, 18.5)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    freezer.move_to(dt_util.utcnow() + timedelta(minutes=31))
+    coordinator.health.rt_last_success = dt_util.utcnow()
+    coordinator.notifier.async_update()
     _person(hass, *BIA)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls) == sent + 1
@@ -625,9 +638,14 @@ async def test_towards_deli_is_not_the_train_to_biatorbagy(
     assert state.state == AT_STATION  # still looked for a while
     state = step(state, at(kel[0] + 0.02, kel[1] + 0.015, 4), zones, trains)
     assert state.state != ON_TRAIN
-    # On its track, 1.5 km along: on the train.
-    point = next(p for p in train.path if distance(p, (kel[0], kel[1])) > 1500)
-    state = step(start, at(point[0], point[1], 2), zones, trains)
+    # On its track where the train should be (by its times): on the train.
+    (first, first_at), (second, second_at) = train.timing[:2]
+    per_metre = (second_at - first_at).total_seconds() / 60 / (second - first)
+    state = start
+    for metres in (1300, 3300):
+        point = next(p for p in train.path if along(p, train.path) > metres)
+        minutes = along(point, train.path) * per_metre
+        state = step(state, at(point[0], point[1], minutes), zones, trains)
     assert state.state == ON_TRAIN
 
 
@@ -678,4 +696,78 @@ async def test_station_and_ride_notification_per_person(
     coordinator.routes[index] = replace(route, skip_ride=("person.kristof",))
     notifier.async_update()
     await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["message"] == "clear_notification"
+
+
+async def test_stop_button(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    tag = calls[-1].data["data"]["tag"]
+    action = calls[-1].data["data"]["actions"][0]["action"]
+    # Another app's button: nothing.
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "OTHER"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data["data"]["tag"] == tag
+    assert calls[-1].data["message"] != "clear_notification"
+    # Its own: the follow is turned off, as on the card.
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert calls[-1].data == {"message": "clear_notification", "data": {"tag": tag}}
+    coordinator = config_entry.runtime_data
+    assert coordinator.notifier is not None
+    assert coordinator.notifier.following("person.kristof") is None
+
+
+async def test_pause_by_sensor_and_zone(
+    hass: HomeAssistant,
+    feed_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    calls = _phone(hass, "Android")
+    _person(hass, 47.6, 18.5)
+    hass.states.async_set("binary_sensor.kristof_car", "on")
+    hass.states.async_set("zone.home", "0", {"persons": []})
+    config_entry.subentries = {
+        **config_entry.subentries,
+        "person1": ConfigSubentry(
+            data=MappingProxyType(
+                {
+                    "person": "person.kristof",
+                    "pause_entities": ["binary_sensor.kristof_car"],
+                    "pause_zones": ["zone.home"],
+                }
+            ),
+            subentry_id="person1",
+            subentry_type="person",
+            title="Kristóf",
+            unique_id=None,
+        ),
+    }
+    await _setup(hass, config_entry, {"persons": ["person.kristof"]})
+    coordinator = config_entry.runtime_data
+    tracker = coordinator.tracker
+    assert tracker is not None
+    # In the car: at the station nothing is recognised.
+    _person(hass, *BIA)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert tracker.states["person.kristof"].state == "idle"
+    assert calls == []
+    # Out of the car: recognised (no new position needed).
+    hass.states.async_set("binary_sensor.kristof_car", "off")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    _person(hass, BIA[0] + 0.0001, BIA[1])
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert tracker.states["person.kristof"].state == AT_STATION
+    assert len(calls) == 1
+    # In a pause zone: idle at once, the notification cleared.
+    hass.states.async_set("zone.home", "1", {"persons": ["person.kristof"]})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert tracker.states["person.kristof"].state == "idle"
     assert calls[-1].data["message"] == "clear_notification"

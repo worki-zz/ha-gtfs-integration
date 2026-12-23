@@ -14,6 +14,10 @@ CONF_API_KEY: Final = "api_key"
 
 # Route subentry data
 SUBENTRY_ROUTE: Final = "route"
+SUBENTRY_PERSON: Final = "person"
+CONF_PERSON: Final = "person"
+CONF_PAUSE_ENTITIES: Final = "pause_entities"
+CONF_PAUSE_ZONES: Final = "pause_zones"
 CONF_ORIGIN: Final = "origin"
 CONF_DESTINATION: Final = "destination"
 
