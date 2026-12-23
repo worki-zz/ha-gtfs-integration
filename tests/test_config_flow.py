@@ -193,6 +193,7 @@ async def test_options(hass: HomeAssistant, config_entry: MockConfigEntry) -> No
         "fast_duration": 45,
         "persons": [],
         "notify_persons": [],
+        "person_settings": {},
     }
 
 
@@ -227,48 +228,13 @@ async def test_route_radii(hass: HomeAssistant, config_entry: MockConfigEntry) -
     assert "skip_nearest" not in result["data"]
 
 
-async def test_route_skip_nearest(
-    hass: HomeAssistant, config_entry: MockConfigEntry
-) -> None:
-    config_entry.add_to_hass(hass)
-    hass.states.async_set("person.kristof", "home")
-    hass.states.async_set("person.anna", "home")
-    hass.config_entries.async_update_entry(
-        config_entry, options={"persons": ["person.kristof", "person.anna"]}
-    )
-    result = await hass.config_entries.subentries.async_init(
-        (config_entry.entry_id, "route"), context={"source": SOURCE_USER}
-    )
-    # Every followed person prefers a new route.
-    schema = result["data_schema"]
-    assert schema is not None
-    preferred = next(key for key in schema.schema if key == "preferred")
-    assert preferred.default() == ["person.kristof", "person.anna"]
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"],
-        {
-            "origin": "Budapest-Déli",
-            "destination": "Biatorbágy",
-            "preferred": ["person.anna"],
-            "station_notify": ["person.anna"],
-            "ride_notify": ["person.kristof", "person.anna"],
-        },
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    # The people left out are stored.
-    assert result["data"]["skip_nearest"] == ["person.kristof"]
-    assert result["data"]["skip_station"] == ["person.kristof"]
-    assert "skip_ride" not in result["data"]
-    assert "preferred" not in result["data"]
-    assert "station_notify" not in result["data"]
-    await hass.async_block_till_done(wait_background_tasks=True)
-
-
 async def test_options_persons(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
     config_entry.add_to_hass(hass)
-    hass.states.async_set("person.kristof", "home")
+    hass.states.async_set("person.kristof", "home", {"friendly_name": "Kristóf"})
+    routes = list(config_entry.subentries)
+    route = routes[0]
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
@@ -279,40 +245,36 @@ async def test_options_persons(
             "persons": ["person.kristof"],
         },
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options["persons"] == ["person.kristof"]
-
-
-async def test_person_settings(
-    hass: HomeAssistant, config_entry: MockConfigEntry
-) -> None:
-    config_entry.add_to_hass(hass)
-    hass.states.async_set("person.kristof", "home", {"friendly_name": "Kristóf"})
-    result = await hass.config_entries.subentries.async_init(
-        (config_entry.entry_id, "person"), context={"source": SOURCE_USER}
-    )
+    # A page for each tracked person, every route on by default.
     assert result["type"] is FlowResultType.FORM
-    result = await hass.config_entries.subentries.async_configure(
+    assert result["step_id"] == "person"
+    assert result["description_placeholders"] == {"name": "Kristóf"}
+    schema = result["data_schema"]
+    assert schema is not None
+    defaults = {str(key): key.default() for key in schema.schema}
+    assert defaults["live_notifications"] is True
+    assert defaults["nearest_routes"] == routes
+    result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
-            "person": "person.kristof",
+            "live_notifications": False,
+            "nearest_routes": routes[1:],
+            "station_routes": routes,
+            "ride_routes": routes,
             "pause_entities": ["binary_sensor.car"],
             "pause_zones": ["zone.home"],
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Kristóf"
-    assert result["data"] == {
-        "person": "person.kristof",
-        "pause_entities": ["binary_sensor.car"],
-        "pause_zones": ["zone.home"],
+    assert config_entry.options["persons"] == ["person.kristof"]
+    assert config_entry.options["notify_persons"] == []
+    # The routes left out are stored, so a new route is on for everyone.
+    assert config_entry.options["person_settings"] == {
+        "person.kristof": {
+            "pause_entities": ["binary_sensor.car"],
+            "pause_zones": ["zone.home"],
+            "skip_nearest": [route],
+            "skip_station": [],
+            "skip_ride": [],
+        }
     }
-    await hass.async_block_till_done(wait_background_tasks=True)
-    # One settings entry per person.
-    result = await hass.config_entries.subentries.async_init(
-        (config_entry.entry_id, "person"), context={"source": SOURCE_USER}
-    )
-    result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"person": "person.kristof"}
-    )
-    assert result["errors"] == {"person": "person_exists"}

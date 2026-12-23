@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.19
+
+- Person settings moved into the feed's **Configure**: after the first page, each tracked person has a page with **Live notifications**, **Show as nearest**, **Station notification**, **Ride notification** (lists of routes, all ticked by default, a new route too), **Pause follow when sensor is on** and **Pause follow in zones**. The route setup and the first options page no longer list people. Existing settings move over on update; the separate **Person** entries are removed.
+
 ## 0.8.18
 
 - On a train also needs to be where the train is: from its expected times (with live delays) along its track, within 1.5 km; without live data the train may be late, so only being ahead of it counts. Boarding needs two positions in a row that match, and a ride ends after two in a row that do not. A car next to the tracks (road 1, M1, Budaörsi út, Alkotás út) no longer counts as a train, or soon stops counting.

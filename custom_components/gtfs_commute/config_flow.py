@@ -16,6 +16,7 @@ from homeassistant.config_entries import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -40,6 +41,7 @@ from .const import (
     CONF_DESTINATION,
     CONF_FAST_DURATION,
     CONF_FAST_INTERVAL,
+    CONF_LIVE_NOTIFICATIONS,
     CONF_MISSED_BUFFER,
     CONF_NORMAL_INTERVAL,
     CONF_NOTIFY_PATH,
@@ -47,7 +49,7 @@ from .const import (
     CONF_ORIGIN,
     CONF_PAUSE_ENTITIES,
     CONF_PAUSE_ZONES,
-    CONF_PERSON,
+    CONF_PERSON_SETTINGS,
     CONF_PERSONS,
     CONF_PROVIDER,
     CONF_STATION_RADIUS,
@@ -62,8 +64,7 @@ from .const import (
     DOMAIN,
     MAX_DEPARTURES,
     MIN_FAST_INTERVAL,
-    PERSON_FIELDS,
-    SUBENTRY_PERSON,
+    ROUTE_FIELDS,
     SUBENTRY_ROUTE,
 )
 from .providers import PROVIDERS, Provider
@@ -120,8 +121,8 @@ class GtfsCommuteConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
-        """Routes and people's settings are subentries of the feed."""
-        return {SUBENTRY_ROUTE: RouteSubentryFlow, SUBENTRY_PERSON: PersonSubentryFlow}
+        """Routes are subentries of the feed."""
+        return {SUBENTRY_ROUTE: RouteSubentryFlow}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -179,25 +180,32 @@ def _number(
 
 
 class GtfsCommuteOptionsFlow(OptionsFlow):
-    """Refresh intervals of a feed and the length of fast mode."""
+    """Refresh intervals, fast mode, tracked people and their settings."""
+
+    _data: dict[str, Any]
+    _settings: dict[str, dict[str, list[str]]]
+    _queue: list[str]
+    _notify: list[str]
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show the options."""
         if user_input is not None:
-            lists = (CONF_PERSONS, CONF_NOTIFY_PERSONS)
             data: dict[str, Any] = {
                 key: int(value)
                 for key, value in user_input.items()
-                if key not in (*lists, CONF_NOTIFY_PATH)
+                if key not in (CONF_PERSONS, CONF_NOTIFY_PATH)
             }
-            for key in lists:
-                data[key] = list(user_input.get(key, []))
+            data[CONF_PERSONS] = list(user_input.get(CONF_PERSONS, []))
             path = str(user_input.get(CONF_NOTIFY_PATH) or "").strip()
             if path:
                 data[CONF_NOTIFY_PATH] = path
-            return self.async_create_entry(data=data)
+            self._data = data
+            self._settings = {}
+            self._notify = []
+            self._queue = list(data[CONF_PERSONS])
+            return await self.async_step_person()
         options = self.config_entry.options
         persons = EntitySelector(EntitySelectorConfig(domain="person", multiple=True))
         schema = vol.Schema(
@@ -218,18 +226,87 @@ class GtfsCommuteOptionsFlow(OptionsFlow):
                     CONF_PERSONS, default=options.get(CONF_PERSONS, [])
                 ): persons,
                 vol.Optional(
-                    CONF_NOTIFY_PERSONS,
-                    default=options.get(
-                        CONF_NOTIFY_PERSONS, options.get(CONF_PERSONS, [])
-                    ),
-                ): persons,
-                vol.Optional(
                     CONF_NOTIFY_PATH,
                     description={"suggested_value": options.get(CONF_NOTIFY_PATH, "")},
                 ): TextSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def async_step_person(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show a page for each tracked person: when their follow pauses."""
+        routes = {
+            subentry.subentry_id: subentry.title
+            for subentry in self.config_entry.subentries.values()
+            if subentry.subentry_type == SUBENTRY_ROUTE
+        }
+        if user_input is not None:
+            person = self._queue.pop(0)
+            settings: dict[str, list[str]] = {
+                CONF_PAUSE_ENTITIES: list(user_input.get(CONF_PAUSE_ENTITIES, [])),
+                CONF_PAUSE_ZONES: list(user_input.get(CONF_PAUSE_ZONES, [])),
+            }
+            for field, skip_key in ROUTE_FIELDS:
+                chosen = set(user_input.get(field, routes))
+                settings[skip_key] = [r for r in routes if r not in chosen]
+            self._settings[person] = settings
+            if user_input.get(CONF_LIVE_NOTIFICATIONS, True):
+                self._notify.append(person)
+        if not self._queue:
+            self._data[CONF_PERSON_SETTINGS] = self._settings
+            self._data[CONF_NOTIFY_PERSONS] = self._notify
+            return self.async_create_entry(data=self._data)
+        person = self._queue[0]
+        options = self.config_entry.options
+        current = options.get(CONF_PERSON_SETTINGS, {}).get(person, {})
+        notified = person in options.get(
+            CONF_NOTIFY_PERSONS, options.get(CONF_PERSONS, [person])
+        )
+        route_list = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value=route, label=title)
+                    for route, title in routes.items()
+                ],
+                multiple=True,
+                mode=SelectSelectorMode.LIST,
+            )
+        )
+        state = self.hass.states.get(person)
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_LIVE_NOTIFICATIONS, default=notified
+                ): BooleanSelector(),
+                **{
+                    vol.Optional(
+                        field,
+                        default=[
+                            route
+                            for route in routes
+                            if route not in current.get(skip_key, [])
+                        ],
+                    ): route_list
+                    for field, skip_key in ROUTE_FIELDS
+                },
+                vol.Optional(
+                    CONF_PAUSE_ENTITIES,
+                    default=current.get(CONF_PAUSE_ENTITIES, []),
+                ): EntitySelector(EntitySelectorConfig(multiple=True)),
+                vol.Optional(
+                    CONF_PAUSE_ZONES, default=current.get(CONF_PAUSE_ZONES, [])
+                ): EntitySelector(EntitySelectorConfig(domain="zone", multiple=True)),
+            }
+        )
+        return self.async_show_form(
+            step_id="person",
+            data_schema=schema,
+            description_placeholders={
+                "name": state.name if state is not None else person
+            },
+        )
 
 
 class RouteSubentryFlow(ConfigSubentryFlow):
@@ -253,7 +330,6 @@ class RouteSubentryFlow(ConfigSubentryFlow):
         entry = self._get_entry()
         errors: dict[str, str] = {}
         stations = _known_stations(entry)
-        followed: list[str] = list(entry.options.get(CONF_PERSONS, []))
         if user_input is not None:
             origin = " ".join(user_input[CONF_ORIGIN].split())
             destination = " ".join(user_input[CONF_DESTINATION].split())
@@ -296,11 +372,6 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                             user_input.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER)
                         ),
                     }
-                    for field, skip_key in PERSON_FIELDS:
-                        chosen = set(user_input.get(field, followed))
-                        skip = [person for person in followed if person not in chosen]
-                        if skip:
-                            data[skip_key] = skip
                     title = f"{origin_name} → {destination_name}"
                     if step_id == "reconfigure":
                         return self.async_update_and_abort(
@@ -343,86 +414,6 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                     CONF_MISSED_BUFFER,
                     default=defaults.get(CONF_MISSED_BUFFER, DEFAULT_MISSED_BUFFER),
                 ): _number(0, 15, "min"),
-                **{
-                    vol.Optional(
-                        field,
-                        default=defaults.get(
-                            field,
-                            [
-                                person
-                                for person in followed
-                                if person not in defaults.get(skip_key, [])
-                            ],
-                        ),
-                    ): EntitySelector(
-                        EntitySelectorConfig(domain="person", multiple=True)
-                    )
-                    for field, skip_key in PERSON_FIELDS
-                },
-            }
-        )
-        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
-
-
-class PersonSubentryFlow(ConfigSubentryFlow):
-    """Settings of one tracked person: when the automatic follow pauses."""
-
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Add a person's settings."""
-        return await self._async_person_form("user", user_input)
-
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> SubentryFlowResult:
-        """Change a person's settings."""
-        return await self._async_person_form("reconfigure", user_input)
-
-    async def _async_person_form(
-        self, step_id: str, user_input: dict[str, Any] | None
-    ) -> SubentryFlowResult:
-        entry = self._get_entry()
-        errors: dict[str, str] = {}
-        current = self._get_reconfigure_subentry() if step_id == "reconfigure" else None
-        if user_input is not None:
-            person = user_input[CONF_PERSON]
-            taken = any(
-                subentry.subentry_type == SUBENTRY_PERSON
-                and subentry.data.get(CONF_PERSON) == person
-                and (current is None or subentry.subentry_id != current.subentry_id)
-                for subentry in entry.subentries.values()
-            )
-            if taken:
-                errors[CONF_PERSON] = "person_exists"
-            else:
-                data = {
-                    CONF_PERSON: person,
-                    CONF_PAUSE_ENTITIES: list(user_input.get(CONF_PAUSE_ENTITIES, [])),
-                    CONF_PAUSE_ZONES: list(user_input.get(CONF_PAUSE_ZONES, [])),
-                }
-                state = self.hass.states.get(person)
-                title = state.name if state is not None else person
-                if current is not None:
-                    return self.async_update_and_abort(
-                        entry, current, data=data, title=title
-                    )
-                return self.async_create_entry(title=title, data=data)
-        defaults: dict[str, Any] = user_input or (
-            dict(current.data) if current is not None else {}
-        )
-        schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_PERSON, default=defaults.get(CONF_PERSON, vol.UNDEFINED)
-                ): EntitySelector(EntitySelectorConfig(domain="person")),
-                vol.Optional(
-                    CONF_PAUSE_ENTITIES,
-                    default=defaults.get(CONF_PAUSE_ENTITIES, []),
-                ): EntitySelector(EntitySelectorConfig(multiple=True)),
-                vol.Optional(
-                    CONF_PAUSE_ZONES, default=defaults.get(CONF_PAUSE_ZONES, [])
-                ): EntitySelector(EntitySelectorConfig(domain="zone", multiple=True)),
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

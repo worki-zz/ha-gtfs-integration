@@ -22,12 +22,19 @@ from .const import (
     CONF_API_KEY,
     CONF_NOTIFY_PATH,
     CONF_NOTIFY_PERSONS,
+    CONF_PAUSE_ENTITIES,
+    CONF_PAUSE_ZONES,
+    CONF_PERSON,
+    CONF_PERSON_SETTINGS,
     CONF_PERSONS,
     CONF_PROVIDER,
     DATA_FOLDER,
     DOMAIN,
+    SKIP_KEYS,
     STATIC_CHECK_TIME,
     STORAGE_VERSION,
+    SUBENTRY_PERSON,
+    SUBENTRY_ROUTE,
 )
 from .coordinator import GtfsCommuteConfigEntry, GtfsCommuteCoordinator
 from .frontend_setup import async_register_card
@@ -51,6 +58,55 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _move_person_settings(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) -> None:
+    """Move the people's settings of 0.8.18 into the feed's options.
+
+    Person subentries (pause sensors and zones) and the people a route left
+    out of its lists become each person's settings; the old data is removed.
+    """
+    persons = list(entry.options.get(CONF_PERSONS, []))
+    old = [
+        subentry
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == SUBENTRY_PERSON
+    ]
+    routes = [
+        subentry
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == SUBENTRY_ROUTE
+        and any(key in subentry.data for key in SKIP_KEYS)
+    ]
+    if not old and not routes:
+        return
+    settings: dict[str, dict[str, list[str]]] = {
+        person: {key: list(value) for key, value in values.items()}
+        for person, values in entry.options.get(CONF_PERSON_SETTINGS, {}).items()
+    }
+    for subentry in old:
+        person = subentry.data.get(CONF_PERSON)
+        if person:
+            mine = settings.setdefault(person, {})
+            for key in (CONF_PAUSE_ENTITIES, CONF_PAUSE_ZONES):
+                mine.setdefault(key, list(subentry.data.get(key, [])))
+    for subentry in routes:
+        for key in SKIP_KEYS:
+            for person in subentry.data.get(key, ()):
+                if person in persons:
+                    left_out = settings.setdefault(person, {}).setdefault(key, [])
+                    if subentry.subentry_id not in left_out:
+                        left_out.append(subentry.subentry_id)
+        hass.config_entries.async_update_subentry(
+            entry,
+            subentry,
+            data={k: v for k, v in subentry.data.items() if k not in SKIP_KEYS},
+        )
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_PERSON_SETTINGS: settings}
+    )
+    for subentry in old:
+        hass.config_entries.async_remove_subentry(entry, subentry.subentry_id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) -> bool:
     """Set up a feed."""
     provider = PROVIDERS[entry.data[CONF_PROVIDER]]
@@ -58,6 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GtfsCommuteConfigEntry) 
     pacers: dict[str, Pacer] = hass.data.setdefault(DOMAIN, {})
     pacer = pacers.setdefault(f"{provider.key}:{api_key}", Pacer())
     client = FeedClient(async_get_clientsession(hass), provider, api_key, pacer)
+    _move_person_settings(hass, entry)
     coordinator = GtfsCommuteCoordinator(hass, entry, client)
     await coordinator.async_load()
     entry.runtime_data = coordinator
