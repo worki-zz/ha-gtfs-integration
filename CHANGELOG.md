@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: after leaving a station without a train, the travel state stayed *at the station* until the phone sent a new position (at home that can take hours), so the station notification and the card stayed on. The 5 minutes now end on time.
+
 ## 0.8.17
 
 - Route options per person: **Show as nearest** (was *Preferred for*), **Station notification** and **Ride notification**, everyone ticked by default. A route with only the ride ticked (for example Kelenföld → Déli) gives a live notification only on the train.

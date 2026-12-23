@@ -375,3 +375,14 @@ def test_staying_on_the_train_after_the_destination() -> None:
     north = Position(KEL[0] + 0.0135, KEL[1] + 0.0016, 20, T0 + timedelta(minutes=33))
     state = step(state, north, zones, trains)
     assert (state.state, state.route) == (ON_TRAIN, "kel_deli")
+
+
+def test_leaving_ends_without_a_new_position() -> None:
+    # Left the station on foot; home, the phone sends no more positions.
+    state = _run(_at(0, 8), _at(0, 12, west=0.02))
+    assert state.state == AT_STATION
+    assert expire(state, T0 + timedelta(minutes=17)).state == AT_STATION
+    assert expire(state, T0 + timedelta(minutes=18)).state == IDLE
+    # Still at the station (not left): nothing ends.
+    waiting = _run(_at(0, 8))
+    assert expire(waiting, T0 + timedelta(hours=2)).state == AT_STATION

@@ -405,6 +405,15 @@ def expire(prev: TravelState, now: datetime, zones: Sequence[Zone] = ()) -> Trav
         and prev.closer_at is not None
         and now - prev.closer_at > APPROACH_TIMEOUT
     )
-    if arrived or timed_out:
-        return _changed(prev, TravelState(state=IDLE, last=prev.last), now)
+    # Left the station and no train found in time (also without a new
+    # position, e.g. at home where the phone rarely sends one).
+    left = (
+        prev.state == AT_STATION
+        and prev.left_at is not None
+        and now - prev.left_at > LEAVING
+    )
+    if arrived or timed_out or left:
+        new = _changed(prev, TravelState(state=IDLE, last=prev.last), now)
+        new.arrived = prev.arrived
+        return new
     return prev
